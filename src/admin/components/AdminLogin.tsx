@@ -59,7 +59,7 @@ export default function AdminLogin({
 
   return (
     <div
-      className="min-h-dvh w-full flex items-center justify-center p-4 relative overflow-hidden"
+      className="h-dvh w-full flex items-start sm:items-center justify-center p-4 py-8 relative overflow-y-auto os-scroll"
       style={{
         backgroundImage:
           "linear-gradient(160deg, rgba(10,16,32,0.58) 0%, rgba(16,24,48,0.72) 100%), url('/images/Golden%20Coastal%20Sunset%20Bridge.png')",

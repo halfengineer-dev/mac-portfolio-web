@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AppWindow,
@@ -122,6 +122,11 @@ export default function AdminShell({
   const [publishNotes, setPublishNotes] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    mainScrollRef.current?.scrollTo({ top: 0 });
+  }, [section]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
@@ -198,7 +203,7 @@ export default function AdminShell({
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto os-scroll p-2 space-y-0.5">
+      <nav className="flex-1 min-h-0 overflow-y-auto os-scroll p-2 space-y-0.5">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = section === item.id;
@@ -240,9 +245,9 @@ export default function AdminShell({
   );
 
   return (
-    <div className="min-h-dvh w-full flex flex-col bg-[#eef1f7] dark:bg-[#13151c] text-[var(--text-primary)]">
+    <div className="h-dvh w-full flex flex-col overflow-hidden bg-[#eef1f7] dark:bg-[#13151c] text-[var(--text-primary)]">
       {/* Top macOS Tahoe Admin Header */}
-      <header className="sticky top-0 z-40 h-14 px-3 sm:px-5 border-b border-[var(--os-separator)] bg-[var(--surface-primary)]/85 backdrop-blur-xl flex items-center justify-between gap-3">
+      <header className="shrink-0 z-40 h-14 px-3 sm:px-5 border-b border-[var(--os-separator)] bg-[var(--surface-primary)]/85 backdrop-blur-xl flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -289,14 +294,14 @@ export default function AdminShell({
       </header>
 
       {/* Main Layout */}
-      <div className="flex-1 flex min-h-0">
+      <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Desktop Collapsible Sidebar */}
         <aside
-          className={`hidden lg:block shrink-0 border-r border-[var(--os-separator)] bg-[var(--surface-secondary)] backdrop-blur-xl transition-all duration-200 ${
+          className={`hidden lg:flex lg:flex-col shrink-0 h-full overflow-hidden border-r border-[var(--os-separator)] bg-[var(--surface-secondary)] backdrop-blur-xl transition-all duration-200 ${
             collapsed ? "w-16" : "w-60"
           }`}
         >
-          <div className="sticky top-14 h-[calc(100dvh-3.5rem)]">{renderSidebarContent(false)}</div>
+          <div className="flex-1 min-h-0 h-full">{renderSidebarContent(false)}</div>
         </aside>
 
         {/* Mobile Responsive Drawer */}
@@ -310,7 +315,8 @@ export default function AdminShell({
         )}
 
         {/* Main Workspace */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full">
+        <div ref={mainScrollRef} className="flex-1 min-w-0 h-full overflow-y-auto os-scroll">
+          <main className="p-4 sm:p-6 lg:p-8 pb-20 max-w-6xl mx-auto w-full">
           <Suspense
             fallback={
               <div className="py-20 flex items-center justify-center gap-2 text-[13px] opacity-65">
@@ -424,7 +430,8 @@ export default function AdminShell({
             {section === "security" && <SecuritySection user={user} onToast={showToast} />}
             {section === "activity" && <ActivityLogSection onRestored={onReload} onToast={showToast} />}
           </Suspense>
-        </main>
+          </main>
+        </div>
       </div>
 
       <ConfirmModal

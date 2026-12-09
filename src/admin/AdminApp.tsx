@@ -66,7 +66,7 @@ export default function AdminApp() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-[#13151c] text-white gap-2 text-[13px]">
+      <div className="h-dvh overflow-y-auto flex items-center justify-center bg-[#13151c] text-white gap-2 text-[13px]">
         <Loader2 className="w-4 h-4 animate-spin" />
         <span>Verifying admin session...</span>
       </div>
@@ -88,7 +88,7 @@ export default function AdminApp() {
 
   if (loadError) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center p-6 bg-[#13151c] text-white text-center space-y-3">
+      <div className="h-dvh overflow-y-auto flex flex-col items-center justify-center p-6 bg-[#13151c] text-white text-center space-y-3">
         <h2 className="text-[18px] font-bold">Unable to Load Portfolio CMS</h2>
         <p className="text-[13px] text-white/70 max-w-md">{loadError}</p>
         <button
@@ -104,7 +104,7 @@ export default function AdminApp() {
 
   if (!stateData) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-[#13151c] text-white gap-2 text-[13px]">
+      <div className="h-dvh overflow-y-auto flex items-center justify-center bg-[#13151c] text-white gap-2 text-[13px]">
         <Loader2 className="w-4 h-4 animate-spin" />
         <span>Loading CMS workspace...</span>
       </div>
