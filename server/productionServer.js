@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(ROOT, "dist");
 const PORT = Number(process.env.PORT) || 4173;
+const HOST = process.env.HOST || "0.0.0.0";
 
 const MIME_MAP = {
   ".html": "text/html; charset=utf-8",
@@ -46,6 +47,17 @@ const appProxy = {
   },
 };
 
+appProxy.use((req, res, next) => {
+  const reqPath = (req.url || "/").split("?")[0];
+  if (reqPath === "/api/health" && (req.method || "GET").toUpperCase() === "GET") {
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.end(JSON.stringify({ status: "ok" }));
+    return;
+  }
+  next();
+});
 appProxy.use(createCmsRequestHandler());
 attachSafariApiMiddleware(appProxy);
 
@@ -102,6 +114,6 @@ const server = http.createServer((req, res) => {
   runNext();
 });
 
-server.listen(PORT, () => {
-  console.log(`[Portfolio CMS] Production server listening on http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`[Portfolio CMS] Production server listening on http://${HOST}:${PORT}`);
 });
