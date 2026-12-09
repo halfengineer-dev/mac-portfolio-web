@@ -15,9 +15,12 @@ export default function InteractiveMap({
   ridePhase = "idle",
   isDriverMode = false,
   driverOnline = false,
+  showYouMarker = false,
+  minimalOverlay = false,
+  onInteractionChange,
   onSelectLandmark,
 }) {
-  const [pan, setPan] = useState({ x: -85, y: -65 });
+  const [pan, setPan] = useState({ x: -85, y: -40 });
   const [zoom, setZoom] = useState(1.1);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
@@ -55,6 +58,7 @@ export default function InteractiveMap({
       origX: pan.x,
       origY: pan.y,
     };
+    onInteractionChange?.(true);
   };
 
   const handlePointerMove = (e) => {
@@ -68,12 +72,15 @@ export default function InteractiveMap({
   };
 
   const handlePointerUp = () => {
-    dragRef.current.active = false;
+    if (dragRef.current.active) {
+      dragRef.current.active = false;
+      onInteractionChange?.(false);
+    }
   };
 
   const recenter = () => {
     setZoom(1.1);
-    setPan({ x: -85, y: -65 });
+    setPan({ x: -85, y: -40 });
   };
 
   return (
@@ -252,43 +259,74 @@ export default function InteractiveMap({
             </g>
           );
         })}
+
+        {/* "You" Marker Pill matching RideMap.tsx */}
+        {showYouMarker && pickup && (
+          <g transform={`translate(${pickup.x}, ${pickup.y - 12})`} className="pointer-events-none">
+            <rect
+              x="-30"
+              y="-24"
+              width="60"
+              height="24"
+              rx="12"
+              fill="#2F50C1"
+              stroke="#FFFFFF"
+              strokeWidth="1.5"
+            />
+            <text
+              x="-8"
+              y="-8.5"
+              textAnchor="middle"
+              fill="#FFFFFF"
+              fontSize="10.5"
+              fontWeight="700"
+            >
+              You
+            </text>
+            <circle cx="13" cy="-14.5" r="2.6" fill="#FFFFFF" />
+            <path d="M8.5 -7.5 C8.5 -10.3, 17.5 -10.3, 17.5 -7.5 Z" fill="#FFFFFF" />
+            <polygon points="-6,0 6,0 0,8" fill="#2F50C1" />
+          </g>
+        )}
       </svg>
 
       {/* Map Controls: Zoom +/- & Recenter */}
       <div
         data-map-control="true"
-        className="absolute right-3 top-14 flex flex-col gap-1.5 z-20"
+        className={`absolute right-3 ${minimalOverlay ? "top-[64px]" : "top-14"} flex flex-col gap-1.5 z-20`}
       >
         <button
           type="button"
           onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
           aria-label="Zoom in map"
-          className="w-8 h-8 rounded-xl bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
           onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
           aria-label="Zoom out map"
-          className="w-8 h-8 rounded-xl bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
         >
-          <Minus className="w-4 h-4" />
+          <Minus className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
           onClick={recenter}
           aria-label="Recenter map"
-          className="w-8 h-8 rounded-xl bg-white/95 text-[#194BFD] shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          className="w-8 h-8 rounded-full bg-white/95 text-[#2F50C1] shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
         >
-          <Compass className="w-4 h-4" />
+          <Compass className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {/* Preview Attribution Chip */}
-      <div className="pointer-events-none absolute left-3 top-14 px-2 py-0.5 rounded-full bg-white/90 text-slate-700 text-[9.5px] font-semibold shadow-sm border border-slate-200/80">
-        Gauteng Demo Map · Drag & Zoom
-      </div>
+      {!minimalOverlay && (
+        <div className="pointer-events-none absolute left-3 top-14 px-2 py-0.5 rounded-full bg-white/90 text-slate-700 text-[9.5px] font-semibold shadow-sm border border-slate-200/80">
+          Gauteng Demo Map · Drag & Zoom
+        </div>
+      )}
     </div>
   );
 }

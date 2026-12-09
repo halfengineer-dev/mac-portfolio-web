@@ -3,14 +3,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Car,
+  Bell,
   CheckCircle2,
   Clock,
   CreditCard,
-  Headphones,
   History,
   MapPin,
-  Menu,
   MessageCircle,
   Navigation,
   Phone,
@@ -18,7 +16,6 @@ import {
   Search,
   Send,
   Shield,
-  ShieldAlert,
   Star,
   User,
   Wallet,
@@ -31,6 +28,7 @@ import {
   VEHICLE_CATALOGUE,
 } from "./data/jikelezaDemoData";
 import InteractiveMap from "./components/InteractiveMap";
+import HomeBottomSheet from "./components/HomeBottomSheet";
 import OnboardingScreen from "./components/OnboardingScreen";
 import RoleSelectionScreen from "./components/RoleSelectionScreen";
 import LoginScreen from "./components/LoginScreen";
@@ -191,127 +189,13 @@ function AuthView({ deviceProfile }) {
 function PassengerHomeView() {
   const store = useJikelezaPreviewStore();
   const fareSummary = store.getFareSummary();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [isMapInteracting, setIsMapInteracting] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [hasUnreadNotifs, setHasUnreadNotifs] = useState(true);
 
-  return (
-    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
-      {/* Top Overlay Bar */}
-      <div className="absolute top-2.5 inset-x-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          aria-label="Open Jikeleza menu"
-          className="pointer-events-auto w-9 h-9 rounded-full bg-white shadow-md border border-slate-200 flex items-center justify-center text-slate-800"
-        >
-          <Menu className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => store.switchRole("driver")}
-          className="pointer-events-auto px-3 py-1.5 rounded-full bg-slate-900/90 text-white text-[11px] font-semibold shadow-md flex items-center gap-1.5"
-        >
-          <Car className="w-3 h-3 text-[#FFC300]" />
-          <span>Switch to Driver</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => store.navigate("safety")}
-          aria-label="Safety SOS"
-          className="pointer-events-auto w-9 h-9 rounded-full bg-[#f10000] text-white shadow-md flex items-center justify-center"
-        >
-          <ShieldAlert className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Interactive Map */}
-      <div className="flex-1 min-h-[210px]">
-        <InteractiveMap
-          pickup={store.pickup}
-          dropoff={store.dropoff}
-          showRoute={store.ridePhase !== "idle"}
-          searching={store.ridePhase === "searching"}
-          ridePhase={store.ridePhase}
-          onSelectLandmark={(lm) => {
-            if (store.ridePhase === "idle" || store.ridePhase === "selecting") {
-              if (lm.id !== store.pickup?.id) {
-                store.setDropoff(lm);
-                store.startRideSelection();
-                store.showNotice(`Dropoff set to ${lm.name}`);
-              }
-            }
-          }}
-        />
-      </div>
-
-      {/* Dynamic Bottom Sheet */}
-      <div className="relative z-20 bg-white rounded-t-[24px] -mt-4 shadow-[0_-8px_28px_rgba(15,23,42,0.14)] border-t border-slate-100 p-4 max-h-[58%] overflow-y-auto">
-        <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-3" />
-
-        {store.ridePhase === "idle" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-semibold text-slate-400">
-                  Pickup: {store.pickup.name}
-                </div>
-                <h3 className="text-[16px] font-extrabold text-slate-900">
-                  Where are you going?
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => store.navigate("wallet")}
-                className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold"
-              >
-                R{store.walletBalance}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => store.navigate("search")}
-              className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200/70 text-left transition-colors"
-            >
-              <Search className="w-4 h-4 text-[#194BFD]" />
-              <span className="text-[13px] font-semibold text-slate-700 flex-1 truncate">
-                {store.dropoff?.name || "Search destination..."}
-              </span>
-              <span className="text-[10.5px] font-bold text-[#194BFD] bg-white px-2 py-0.5 rounded-full">
-                Change
-              </span>
-            </button>
-
-            {/* Quick Saved Destinations */}
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {SA_LANDMARKS.slice(1, 5).map((lm) => (
-                <button
-                  key={lm.id}
-                  type="button"
-                  onClick={() => {
-                    store.setDropoff(lm);
-                    store.startRideSelection();
-                  }}
-                  className="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-[#194BFD] text-left"
-                >
-                  <div className="text-[11.5px] font-bold text-slate-800">{lm.name}</div>
-                  <div className="text-[10px] text-slate-500">{lm.tag}</div>
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={store.startRideSelection}
-              className="w-full py-3 rounded-2xl bg-[#194BFD] text-white font-bold text-[13.5px] shadow-md"
-            >
-              See Fares to {store.dropoff.name}
-            </button>
-          </div>
-        )}
-
-        {store.ridePhase === "selecting" && (
+  const activeRideContent = (
+    <>
+      {store.ridePhase === "selecting" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="min-w-0">
@@ -574,62 +458,129 @@ function PassengerHomeView() {
             </button>
           </div>
         )}
+    </>
+  );
+
+  return (
+    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+      {/* Top Bar matching TopBar.tsx (Profile avatar left, History & Notifications right) */}
+      <div
+        className={`absolute top-2.5 inset-x-4 z-30 flex items-center justify-between pointer-events-none transition-all duration-200 ${
+          isMapInteracting && store.ridePhase === "idle"
+            ? "opacity-0 -translate-y-4"
+            : "opacity-100 translate-y-0"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => store.navigate("profile")}
+          aria-label="Open Profile"
+          className="pointer-events-auto w-[40px] h-[40px] rounded-full bg-[#2F50C1] text-white shadow-[0_4px_12px_rgba(47,80,193,0.35)] flex items-center justify-center hover:brightness-105 active:scale-95 transition-all"
+        >
+          <User className="w-[19px] h-[19px]" />
+        </button>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => store.navigate("history")}
+            aria-label="Ride History"
+            className="pointer-events-auto w-[40px] h-[40px] rounded-full bg-white border border-[#E2E8F0] shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-center text-[#2F50C1] hover:bg-slate-50 active:scale-95 transition-all"
+          >
+            <History className="w-[19px] h-[19px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setHasUnreadNotifs(false);
+              setNotificationsOpen(true);
+            }}
+            aria-label="Notifications"
+            className="relative pointer-events-auto w-[40px] h-[40px] rounded-full bg-white border border-[#E2E8F0] shadow-[0_4px_12px_rgba(0,0,0,0.08)] flex items-center justify-center text-[#2F50C1] hover:bg-slate-50 active:scale-95 transition-all"
+          >
+            {hasUnreadNotifs && (
+              <span className="absolute top-[8px] right-[8px] w-[7.5px] h-[7.5px] rounded-full bg-[#EF4444] ring-1 ring-white" />
+            )}
+            <Bell className="w-[19px] h-[19px]" />
+          </button>
+        </div>
       </div>
 
-      {/* Slide-over Navigation Drawer */}
-      {menuOpen && (
-        <div className="absolute inset-0 z-40 bg-black/40 flex">
-          <div className="w-[240px] bg-white h-full p-4 flex flex-col justify-between shadow-2xl">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <img
-                  src="/images/apps/jikeleza/logo-header.webp"
-                  alt="Jikeleza"
-                  className="h-6 object-contain"
-                />
-                <button type="button" onClick={() => setMenuOpen(false)}>
-                  <X className="w-4 h-4 text-slate-500" />
-                </button>
-              </div>
-              <div className="p-3 rounded-2xl bg-slate-100">
-                <div className="font-bold text-[13.5px]">Sourav (Demo Rider)</div>
-                <div className="text-[11px] text-slate-500">4.95 ★ · Johannesburg</div>
-              </div>
-              <nav className="space-y-1">
-                {[
-                  { id: "history", label: "Ride History", icon: History },
-                  { id: "wallet", label: "Wallet & Payments", icon: Wallet },
-                  { id: "safety", label: "Safety Center", icon: Shield },
-                  { id: "profile", label: "Profile & Settings", icon: User },
-                  { id: "support", label: "24/7 Support Chat", icon: Headphones },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      store.navigate(item.id);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-100 text-left font-semibold text-[12.5px]"
-                  >
-                    <item.icon className="w-4 h-4 text-[#194BFD]" />
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </nav>
+      {/* Full-Height Interactive Map */}
+      <div className="flex-1 min-h-0 relative">
+        <InteractiveMap
+          pickup={store.pickup}
+          dropoff={store.dropoff}
+          showRoute={store.ridePhase !== "idle"}
+          searching={store.ridePhase === "searching"}
+          ridePhase={store.ridePhase}
+          showYouMarker={store.ridePhase === "idle"}
+          minimalOverlay={store.ridePhase === "idle"}
+          onInteractionChange={setIsMapInteracting}
+          onSelectLandmark={(lm) => {
+            if (store.ridePhase === "idle" || store.ridePhase === "selecting") {
+              if (lm.id !== store.pickup?.id) {
+                store.setDropoff(lm);
+                store.startRideSelection();
+                store.showNotice(`Dropoff set to ${lm.name}`);
+              }
+            }
+          }}
+        />
+      </div>
+
+      {/* Expandable Home Bottom Sheet */}
+      <HomeBottomSheet
+        isIdle={store.ridePhase === "idle"}
+        isHidden={isMapInteracting && store.ridePhase === "idle"}
+        onSearchPress={() => store.navigate("search")}
+        onSelectSavedLocation={(lm) => {
+          store.setDropoff(lm);
+          store.startRideSelection();
+        }}
+        onOpenSafety={() => store.navigate("safety")}
+        onShowNotice={store.showNotice}
+        activeRideContent={activeRideContent}
+      />
+
+      {/* Notifications Sheet */}
+      {notificationsOpen && (
+        <div
+          onClick={() => setNotificationsOpen(false)}
+          className="absolute inset-0 z-50 bg-black/45 flex items-end justify-center p-3"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-2xl bg-white p-4 shadow-2xl space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-[14.5px] text-[#111827]">
+                Notifications
+              </h4>
+              <button type="button" onClick={() => setNotificationsOpen(false)}>
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                store.switchRole("driver");
-              }}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-[12px]"
-            >
-              Switch to Driver App
-            </button>
+            <div className="space-y-2 text-[12px]">
+              <div className="p-2.5 rounded-xl bg-[#F8F9FB] border border-slate-200/80">
+                <div className="font-semibold text-[#111827]">
+                  Welcome to Jikeleza SA
+                </div>
+                <div className="text-[11px] text-[#64748B] mt-0.5">
+                  Invite friends using JIKELEZA-SA25 to unlock R25 demo ride credits.
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F8F9FB] border border-slate-200/80">
+                <div className="font-semibold text-[#111827]">
+                  24/7 Safety Center Active
+                </div>
+                <div className="text-[11px] text-[#64748B] mt-0.5">
+                  Live trip sharing and SOS verification are enabled for all routes.
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="flex-1" onClick={() => setMenuOpen(false)} />
         </div>
       )}
     </div>
@@ -1061,7 +1012,25 @@ function ProfileView() {
           className="w-full p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between font-bold text-[13px]"
         >
           <span>Switch to {role === "passenger" ? "Driver Mode" : "Passenger Mode"}</span>
-          <ArrowRight className="w-4 h-4 text-[#194BFD]" />
+          <ArrowRight className="w-4 h-4 text-[#2F50C1]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate("wallet")}
+          className="w-full p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between font-bold text-[13px]"
+        >
+          <span>Wallet & Payments</span>
+          <Wallet className="w-4 h-4 text-[#2F50C1]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate("safety")}
+          className="w-full p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between font-bold text-[13px]"
+        >
+          <span>Safety Center & SOS</span>
+          <Shield className="w-4 h-4 text-[#2F50C1]" />
         </button>
 
         <button
@@ -1070,7 +1039,7 @@ function ProfileView() {
           className="w-full p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between font-bold text-[13px]"
         >
           <span>Support Chat</span>
-          <MessageCircle className="w-4 h-4 text-[#194BFD]" />
+          <MessageCircle className="w-4 h-4 text-[#2F50C1]" />
         </button>
 
         <button
