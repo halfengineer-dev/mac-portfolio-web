@@ -18,14 +18,19 @@ export default function SafariResumeViewer({ tab }) {
   const startDownload = useSafariStore((s) => s.startDownload);
   const toggleSidebar = useSafariStore((s) => s.toggleSidebar);
   const cmsResume = useCmsStore((s) => s.data.activeResume);
+  const cmsVersion = useCmsStore((s) => s.data.publishedVersion);
 
-  const pdfUrl =
+  const rawPdfUrl =
     tab?.url && tab.url !== "portfolio://resume"
       ? tab.url
       : cmsResume?.publicUrl || portfolioResources.resume.url;
+  const cacheToken = cmsResume?.id || String(cmsVersion || "1");
+  const pdfUrl = rawPdfUrl.startsWith("/")
+    ? `${rawPdfUrl}${rawPdfUrl.includes("?") ? "&" : "?"}v=${encodeURIComponent(cacheToken)}`
+    : rawPdfUrl;
   const downloadFilename =
+    cmsResume?.displayName ||
     cmsResume?.originalFilename ||
-    (cmsResume?.displayName ? `${cmsResume.displayName.replace(/\s+/g, "_")}.pdf` : null) ||
     portfolioResources.resume.downloadFilename;
 
   const [page, setPage] = useState(1);
@@ -61,7 +66,7 @@ export default function SafariResumeViewer({ tab }) {
         <div className="flex items-center gap-2 min-w-0">
           <FileText className="w-4 h-4 text-[#ff6961] shrink-0" />
           <span className="font-medium truncate">
-            {portfolioResources.resume.downloadFilename}
+            {downloadFilename}
           </span>
         </div>
 

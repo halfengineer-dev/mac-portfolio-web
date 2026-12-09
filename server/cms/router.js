@@ -231,7 +231,7 @@ export function createCmsRequestHandler(options = {}) {
         }
         const download = urlObj.searchParams.get("download") === "1";
         streamFileResponse(req, res, absPath, active?.mime_type || "application/pdf", {
-          cacheControl: "no-cache",
+          cacheControl: "no-store, no-cache, must-revalidate",
           downloadFilename: active?.display_name || "Sourav_Dubey_Resume.pdf",
           inline: !download,
         });

@@ -319,14 +319,21 @@ export function getDynamicPortfolioResources(cmsOverride = null) {
           }))
       : portfolioResources.projects;
 
+  const rawResumeUrl = cms.activeResume?.publicUrl || portfolioResources.resume.url;
+  const versionedResumeUrl = cms.activeResume?.id
+    ? `${rawResumeUrl}${rawResumeUrl.includes("?") ? "&" : "?"}v=${encodeURIComponent(cms.activeResume.id)}`
+    : rawResumeUrl;
+
   const liveResume = {
     ...portfolioResources.resume,
     title: cms.activeResume?.displayName
       ? `${owner.name} — ${cms.activeResume.displayName}`
       : `${owner.name} — Resume`,
-    url: cms.activeResume?.publicUrl || portfolioResources.resume.url,
+    url: versionedResumeUrl,
     downloadFilename:
-      cms.activeResume?.originalFilename || portfolioResources.resume.downloadFilename,
+      cms.activeResume?.displayName ||
+      cms.activeResume?.originalFilename ||
+      portfolioResources.resume.downloadFilename,
   };
 
   return {

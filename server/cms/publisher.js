@@ -570,8 +570,32 @@ export async function getPublishedPortfolio(db) {
 
   let result;
   if (latestSnap) {
+    const activeResumeRow = await queryOne(
+      db,
+      `SELECT id, original_filename, display_name, version_label, mime_type, file_size, public_url, notes, state, created_at, updated_at
+       FROM resumes
+       WHERE is_active = TRUE AND state = 'published'
+       LIMIT 1`
+    );
+    const liveActiveResume = activeResumeRow
+      ? {
+          id: activeResumeRow.id,
+          originalFilename: activeResumeRow.original_filename,
+          displayName: activeResumeRow.display_name,
+          versionLabel: activeResumeRow.version_label,
+          mimeType: activeResumeRow.mime_type,
+          fileSize: Number(activeResumeRow.file_size),
+          publicUrl: activeResumeRow.public_url,
+          notes: activeResumeRow.notes,
+          state: activeResumeRow.state,
+          createdAt: activeResumeRow.created_at,
+          updatedAt: activeResumeRow.updated_at,
+        }
+      : latestSnap.payload_json?.activeResume || null;
+
     result = {
       ...latestSnap.payload_json,
+      activeResume: liveActiveResume,
       publishedVersion: latestSnap.version,
       publishedAt: latestSnap.created_at,
       publishedBy: latestSnap.published_by,
