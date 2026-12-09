@@ -93,8 +93,8 @@ export const deviceInfoAdapter = {
     }
     return {
       platform: "ios",
-      model: "iPhone 16 Pro (Preview)",
-      osVersion: "iOS 18.4",
+      model: "iPhone 17 Pro (Preview)",
+      osVersion: "iOS 26.3",
       viewport: { width: 360, height: 760 },
       hasDynamicIsland: true,
       hasPunchHole: false,

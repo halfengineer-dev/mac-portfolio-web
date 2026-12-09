@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Info, Power, RefreshCw, RotateCcw, Smartphone } from "lucide-react";
+import DevicePlatformToggle from "./DevicePlatformToggle";
 
 /**
  * Floating vertical Android Studio Emulator side toolbar matching the native
@@ -90,6 +91,13 @@ export default function AndroidEmulatorToolbar({
             </svg>
           </button>
         </div>
+
+        {/* Platform Switcher: iOS ↔ Android */}
+        <DevicePlatformToggle
+          deviceProfile="android"
+          onSelectProfile={() => onToggleDeviceProfile?.()}
+          variant="android-rail"
+        />
 
         {/* 1. Power */}
         <ToolButton label="Power" onClick={onPower}>

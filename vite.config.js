@@ -6,7 +6,9 @@ import { resolve, dirname, extname } from "path";
 import { createReadStream, existsSync, statSync } from "fs";
 import { fileURLToPath } from "url";
 import { attachSafariApiMiddleware } from "./server/safariApi.js";
+import { createCmsRequestHandler } from "./server/cms/router.js";
 import { scanAndBuildMusicLibrary } from "./scripts/musicLibraryScanner.js";
+import { scanAndBuildWallpaperLibrary } from "./scripts/wallpaperLibraryScanner.js";
 
 const MUSIC_MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
@@ -34,6 +36,19 @@ function safariBackendPlugin() {
     },
     configurePreviewServer(server) {
       attachSafariApiMiddleware(server.middlewares);
+    },
+  };
+}
+
+function cmsBackendPlugin() {
+  const cmsHandler = createCmsRequestHandler();
+  return {
+    name: "portfolio-cms-backend",
+    configureServer(server) {
+      server.middlewares.use(cmsHandler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(cmsHandler);
     },
   };
 }
@@ -148,9 +163,120 @@ function musicLibraryPlugin() {
   };
 }
 
+const WALLPAPER_MIME_TYPES = {
+  ".json": "application/json; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".svg": "image/svg+xml",
+};
+
+function wallpaperLibraryPlugin() {
+  const root = dirname(fileURLToPath(import.meta.url));
+  const wallpapersDir = resolve(root, "public/wallpapers");
+
+  const sync = () => {
+    try {
+      return scanAndBuildWallpaperLibrary(root, { write: true });
+    } catch (err) {
+      console.warn("[wallpaper-library] Sync warning:", err?.message || err);
+      return { version: 1, wallpapers: [] };
+    }
+  };
+
+  const attachWallpaperMiddleware = (middlewares) => {
+    middlewares.use("/wallpapers", (req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        next();
+        return;
+      }
+
+      const reqPath = decodeURIComponent((req.url || "/").split("?")[0]);
+      if (reqPath === "/wallpapers-library.json") {
+        const manifest = sync();
+        const body = JSON.stringify(manifest, null, 2) + "\n";
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        if (req.method === "HEAD") {
+          res.end();
+        } else {
+          res.end(body);
+        }
+        return;
+      }
+
+      const relPath = reqPath.replace(/^\/+/, "");
+      const targetPath = resolve(wallpapersDir, relPath);
+      if (!targetPath.startsWith(wallpapersDir + "/") || !existsSync(targetPath)) {
+        next();
+        return;
+      }
+
+      const ext = extname(targetPath).toLowerCase();
+      // Never serve raw .heic files to the browser
+      if (ext === ".heic") {
+        res.statusCode = 404;
+        res.end("Not found");
+        return;
+      }
+
+      const stat = statSync(targetPath);
+      if (!stat.isFile()) {
+        next();
+        return;
+      }
+
+      res.statusCode = 200;
+      res.setHeader("Content-Type", WALLPAPER_MIME_TYPES[ext] || "application/octet-stream");
+      res.setHeader("Content-Length", String(stat.size));
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      if (req.method === "HEAD") {
+        res.end();
+      } else {
+        createReadStream(targetPath).pipe(res);
+      }
+    });
+  };
+
+  return {
+    name: "wallpaper-library-discovery",
+    buildStart() {
+      sync();
+    },
+    configureServer(server) {
+      sync();
+      attachWallpaperMiddleware(server.middlewares);
+      server.watcher.add(wallpapersDir);
+      const onFsChange = (filePath) => {
+        if (
+          filePath.startsWith(wallpapersDir) &&
+          !filePath.endsWith("wallpapers-library.json")
+        ) {
+          sync();
+        }
+      };
+      server.watcher.on("add", onFsChange);
+      server.watcher.on("unlink", onFsChange);
+    },
+    configurePreviewServer(server) {
+      attachWallpaperMiddleware(server.middlewares);
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), safariBackendPlugin(), musicLibraryPlugin()],
+  plugins: [
+    cmsBackendPlugin(),
+    react(),
+    tailwindcss(),
+    safariBackendPlugin(),
+    musicLibraryPlugin(),
+    wallpaperLibraryPlugin(),
+  ],
   resolve: {
     alias: {
       "#components": resolve(dirname(fileURLToPath(import.meta.url)), "src/components"),

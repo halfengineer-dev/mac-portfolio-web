@@ -21,6 +21,7 @@ import WeatherAppIcon from "../../applications/weather/components/WeatherAppIcon
 import MusicAppIcon from "../../applications/music/components/MusicAppIcon";
 import { useMusicStore } from "../../applications/music/store/musicStore";
 import { useSafariStore } from "../../applications/safari/store/safariStore";
+import { useCmsStore } from "../../store/cmsStore";
 
 export default function Dock() {
   const windows = useDesktopStore((s) => s.windows);
@@ -73,10 +74,34 @@ export default function Dock() {
   const [draggingId, setDraggingId] = useState(null);
   const [dragPreviewOrder, setDragPreviewOrder] = useState(null);
 
+  const cmsDock = useCmsStore((s) => s.data.dock);
+  const cmsDockById = useMemo(() => {
+    const map = new Map();
+    if (Array.isArray(cmsDock)) {
+      for (const item of cmsDock) map.set(item.id, item);
+    }
+    return map;
+  }, [cmsDock]);
+
   const activePrimaryOrder = dragPreviewOrder ?? dockOrder;
   const orderedPrimaryApps = useMemo(
-    () => activePrimaryOrder.map((id) => DOCK_PRIMARY_APPS_BY_ID[id]).filter(Boolean),
-    [activePrimaryOrder]
+    () =>
+      activePrimaryOrder
+        .map((id) => {
+          const base = DOCK_PRIMARY_APPS_BY_ID[id];
+          if (!base) return null;
+          const cmsCfg = cmsDockById.get(id);
+          if (cmsCfg && cmsCfg.visibleInDock === false) return null;
+          if (!cmsCfg) return base;
+          return {
+            ...base,
+            name: cmsCfg.name || base.name,
+            icon: cmsCfg.customIcon || cmsCfg.icon || base.icon,
+            badge: cmsCfg.statusLabel || base.badge,
+          };
+        })
+        .filter(Boolean),
+    [activePrimaryOrder, cmsDockById]
   );
   const isDefaultDockOrder = areDockOrdersEqual(dockOrder, DEFAULT_DOCK_ORDER);
 
@@ -203,18 +228,33 @@ export default function Dock() {
       return;
     }
 
+    const liveLocations = useCmsStore.getState().data?.finder?.locations || locations;
+
     if (app.id === "vscode") {
+      const workChildren = liveLocations?.work?.children || locations.work.children;
+      const targetFolder =
+        workChildren.find(
+          (item) =>
+            item.kind === "folder" &&
+            String(item.name || "").toLowerCase().includes("jikeleza")
+        ) ||
+        workChildren.find((item) => item.kind === "folder") ||
+        { id: 5 };
       openWindow("finder", null, {
         finderLocation: "work",
-        finderFolderId: 5,
-        recentLabel: "VS Code — Jikeleza",
+        finderFolderId: targetFolder.id,
+        recentLabel: `VS Code — ${targetFolder.name || "Projects"}`,
       });
       return;
     }
 
     if (app.id === "notion") {
-      openWindow("txtfile", locations.about.children[2], {
-        recentLabel: "Notion — About Sourav",
+      const aboutChildren = liveLocations?.about?.children || locations.about.children;
+      const aboutDoc =
+        aboutChildren.find((item) => item.fileType === "txt" || item.fileType === "md") ||
+        locations.about.children[2];
+      openWindow("txtfile", aboutDoc, {
+        recentLabel: `Notion — ${aboutDoc?.name || "About Me"}`,
       });
       return;
     }

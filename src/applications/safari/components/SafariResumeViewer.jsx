@@ -12,15 +12,21 @@ import {
 } from "lucide-react";
 import { portfolioResources } from "../config/portfolioResources.js";
 import { useSafariStore } from "../store/safariStore.js";
+import { useCmsStore } from "../../../store/cmsStore";
 
 export default function SafariResumeViewer({ tab }) {
   const startDownload = useSafariStore((s) => s.startDownload);
   const toggleSidebar = useSafariStore((s) => s.toggleSidebar);
+  const cmsResume = useCmsStore((s) => s.data.activeResume);
 
   const pdfUrl =
     tab?.url && tab.url !== "portfolio://resume"
       ? tab.url
-      : portfolioResources.resume.url;
+      : cmsResume?.publicUrl || portfolioResources.resume.url;
+  const downloadFilename =
+    cmsResume?.originalFilename ||
+    (cmsResume?.displayName ? `${cmsResume.displayName.replace(/\s+/g, "_")}.pdf` : null) ||
+    portfolioResources.resume.downloadFilename;
 
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -28,7 +34,7 @@ export default function SafariResumeViewer({ tab }) {
   const iframeRef = useRef(null);
 
   const handleDownload = () => {
-    startDownload(pdfUrl, portfolioResources.resume.downloadFilename);
+    startDownload(pdfUrl, downloadFilename);
     toggleSidebar("downloads");
   };
 

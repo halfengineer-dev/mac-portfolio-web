@@ -966,6 +966,44 @@ export const useSafariStore = create((set, get) => ({
     set({ settings: fresh.settings });
   },
 
+  syncCmsLinks: (safariLinks, projects) => {
+    if (!Array.isArray(safariLinks) || safariLinks.length === 0) return;
+    set((state) => {
+      const cmsBookmarks = safariLinks
+        .filter((l) => l.visible !== false)
+        .map((l) => ({
+          id: l.id,
+          title: l.title,
+          url: l.url,
+          favicon: l.favicon || "/images/safari.png",
+          folderId: l.folderId || (l.category === "project" ? "portfolio-projects" : "favorites"),
+          accent: l.accent || "#007aff",
+        }));
+      if (Array.isArray(projects)) {
+        const existingUrls = new Set(cmsBookmarks.map((b) => b.url));
+        for (const p of projects) {
+          if (p.visible === false || p.showInSafari === false) continue;
+          const url = p.liveUrl || `portfolio://projects/${p.slug || p.id}`;
+          if (!existingUrls.has(url)) {
+            cmsBookmarks.push({
+              id: `bm-proj-${p.slug || p.id}`,
+              title: p.name || p.title,
+              url,
+              favicon: p.logoUrl || "/images/folder.png",
+              folderId: "portfolio-projects",
+              accent: "#5856d6",
+            });
+          }
+        }
+      }
+      const cmsIds = new Set(cmsBookmarks.map((b) => b.id));
+      const userBookmarks = state.bookmarks.filter(
+        (b) => !b.id.startsWith("fav-") && !b.id.startsWith("bm-proj-") && !cmsIds.has(b.id)
+      );
+      return { bookmarks: [...cmsBookmarks, ...userBookmarks] };
+    });
+  },
+
   resetStoreForTests: () => {
     const fresh = loadPersistedSafariState();
     set({

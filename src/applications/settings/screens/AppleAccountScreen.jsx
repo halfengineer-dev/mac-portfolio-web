@@ -2,6 +2,7 @@ import { Copy, ExternalLink, Mail, MapPin } from "lucide-react";
 import { socials } from "#constants";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { useDesktopStore } from "../../../store/desktopStore";
+import { useCmsStore } from "../../../store/cmsStore";
 import {
   CategoryIcon,
   SettingsGroup,
@@ -12,8 +13,26 @@ import {
 export default function AppleAccountScreen({ onNavigate }) {
   const showToast = useDesktopStore((s) => s.showToast);
   const openWindow = useDesktopStore((s) => s.openWindow);
+  const cmsData = useCmsStore((s) => s.data);
+
+  const profile = cmsData?.profile;
+  const socialLinks = cmsData?.socialLinks?.length ? cmsData.socialLinks : socials;
+  const fullName = profile?.fullName || OWNER_PROFILE.name;
+  const roleText = profile?.professionalTitle || OWNER_PROFILE.role;
+  const introText =
+    profile?.shortIntroduction ||
+    profile?.description ||
+    "Building fast cross-platform mobile apps, full-stack web platforms, and EVM smart contract experiences.";
+  const roles =
+    profile?.hero?.professionLabels?.length > 0
+      ? profile.hero.professionLabels
+      : OWNER_PROFILE.roles;
+  const location = profile?.location || OWNER_PROFILE.location;
+  const availability = profile?.currentProfessionalStatus || OWNER_PROFILE.availability;
+  const email = profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
 
   const copyValue = (label, value) => {
+    if (!value) return;
     navigator.clipboard?.writeText(value).catch(() => {});
     showToast("Copied", `${label} copied to clipboard`, { appId: "system" });
   };
@@ -23,17 +42,16 @@ export default function AppleAccountScreen({ onNavigate }) {
       {/* Portfolio Owner Profile Card */}
       <div className="rounded-[14px] border border-[var(--os-separator)] bg-black/[0.03] dark:bg-white/[0.055] p-5 flex flex-col items-center text-center">
         <CategoryIcon id="appleAccount" size="lg" />
-        <h2 className="mt-3 text-[18px] font-bold tracking-tight">{OWNER_PROFILE.name}</h2>
+        <h2 className="mt-3 text-[18px] font-bold tracking-tight">{fullName}</h2>
         <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">
           Apple Account · Portfolio Owner Profile
         </div>
         <p className="mt-2 text-[12px] text-[var(--text-secondary)] max-w-md leading-relaxed">
-          {OWNER_PROFILE.role}. Building fast cross-platform mobile apps, full-stack web
-          platforms, and EVM smart contract experiences.
+          {roleText}. {introText}
         </p>
 
         <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-          {OWNER_PROFILE.roles.map((r) => (
+          {roles.map((r) => (
             <span
               key={r}
               className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-black/[0.06] dark:bg-white/[0.09]"
@@ -47,14 +65,14 @@ export default function AppleAccountScreen({ onNavigate }) {
       <SettingsGroup title="Personal & Contact Information">
         <SettingsRow
           title="Name"
-          right={<span className="text-[12.5px] text-[var(--text-secondary)]">{OWNER_PROFILE.name}</span>}
+          right={<span className="text-[12.5px] text-[var(--text-secondary)]">{fullName}</span>}
         />
         <SettingsRow
           title="Location"
           right={
             <span className="inline-flex items-center gap-1 text-[12.5px] text-[var(--text-secondary)]">
               <MapPin className="w-3.5 h-3.5" />
-              {OWNER_PROFILE.location}
+              {location}
             </span>
           }
         />
@@ -62,45 +80,51 @@ export default function AppleAccountScreen({ onNavigate }) {
           title="Availability"
           right={
             <span className="text-[12px] font-medium text-[#30d158]">
-              {OWNER_PROFILE.availability}
+              {availability}
             </span>
           }
         />
-        <SettingsRow
-          title="Email"
-          subtitle={OWNER_PROFILE.email}
-          right={
-            <button
-              type="button"
-              onClick={() => copyValue("Email", OWNER_PROFILE.email)}
-              className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
-            >
-              <Copy className="w-3 h-3" />
-              <span>Copy</span>
-            </button>
-          }
-        />
+        {email && (
+          <SettingsRow
+            title="Email"
+            subtitle={email}
+            right={
+              <button
+                type="button"
+                onClick={() => copyValue("Email", email)}
+                className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
+              </button>
+            }
+          />
+        )}
       </SettingsGroup>
 
       <SettingsGroup title="Connected Portfolio Links">
-        {socials.map((s) => (
-          <SettingsRow
-            key={s.id}
-            title={s.text}
-            subtitle={s.link.replace(/^https?:\/\//, "")}
-            right={
-              <a
-                href={s.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
-              >
-                <span>Open</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            }
-          />
-        ))}
+        {socialLinks.map((s) => {
+          const href = s.url || s.link || "#";
+          const label = s.label || s.text || s.platform;
+          return (
+            <SettingsRow
+              key={s.id}
+              title={label}
+              subtitle={href.replace(/^https?:\/\//, "")}
+              right={
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
+                >
+                  <span>Open</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              }
+            />
+          );
+        })}
       </SettingsGroup>
 
       <SettingsGroup title="Profile & Workspace Actions">

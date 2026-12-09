@@ -56,6 +56,7 @@ test("Settings config covers all required sidebar categories and General subscre
   assert.ok(allCategoryIds.includes("gameCenter"));
 
   assert.equal(GENERAL_SUBSCREENS.length, 13);
+  assert.ok(WALLPAPER_CATALOG.some((w) => w.id === "am-pm"));
   assert.ok(WALLPAPER_CATALOG.some((w) => w.id === "golden-sunset"));
   assert.ok(SETTINGS_SEARCH_ITEMS.some((s) => s.screen === "wallpaper"));
   assert.ok(SETTINGS_SEARCH_ITEMS.some((s) => s.screen === "appearance"));
@@ -71,6 +72,7 @@ test("Corrupted stored JSON and out-of-range values fall back safely to defaults
       assert.equal(loaded.appearance.mode, DEFAULT_SETTINGS_SNAPSHOT.appearance.mode);
       assert.equal(loaded.dock.size, DEFAULT_SETTINGS_SNAPSHOT.dock.size);
       assert.equal(loaded.wallpaper.selectedWallpaper, "golden-sunset");
+      assert.equal(loaded.wallpaper.mode, "dynamic");
     }
   );
 
@@ -80,7 +82,7 @@ test("Corrupted stored JSON and out-of-range values fall back safely to defaults
         appearance: { mode: "neon-invalid", accentColor: "unknown" },
         dock: { size: 999, position: "top" },
         displays: { brightness: -50 },
-        wallpaper: { selectedWallpaper: "nonexistent", fit: "tile" },
+        wallpaper: { selectedWallpaper: "nonexistent", fit: "tile", mode: "bogus" },
       }),
     },
     () => {
@@ -91,9 +93,25 @@ test("Corrupted stored JSON and out-of-range values fall back safely to defaults
       assert.equal(loaded.dock.position, "bottom");
       assert.equal(loaded.displays.brightness, 25);
       assert.equal(loaded.wallpaper.selectedWallpaper, "golden-sunset");
+      assert.equal(loaded.wallpaper.mode, "dynamic");
       assert.equal(loaded.wallpaper.fit, "fill");
     }
   );
+});
+
+test("Dynamic wallpaper mode, manual scene, and custom-* wallpapers persist cleanly", () => {
+  withMockLocalStorage({}, () => {
+    const base = loadSystemSettingsSnapshot();
+    base.wallpaper.selectedWallpaper = "custom-mountain-sunset";
+    base.wallpaper.mode = "manual";
+    base.wallpaper.manualSceneId = "evening";
+    safeWriteSettingsSnapshot(base);
+
+    const reloaded = loadSystemSettingsSnapshot();
+    assert.equal(reloaded.wallpaper.selectedWallpaper, "custom-mountain-sunset");
+    assert.equal(reloaded.wallpaper.mode, "manual");
+    assert.equal(reloaded.wallpaper.manualSceneId, "evening");
+  });
 });
 
 test("Legacy scattered storage keys migrate cleanly into v1 settings snapshot", () => {

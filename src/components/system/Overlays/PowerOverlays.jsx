@@ -6,13 +6,16 @@ import { useSystemClock } from "../../../hooks/useSystemClock";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { AppleGlyph } from "../../ui/SystemIcons";
 import { prefersReducedMotion } from "../../../animations/motionPrefs";
-import { WALLPAPER_CATALOG } from "../../../applications/settings/config/settingsConfig";
+import { resolveDynamicWallpaperState } from "../../../utils/dynamicWallpaper";
 
 export default function PowerOverlays() {
   const powerState = useDesktopStore((s) => s.powerState);
   const setPowerState = useDesktopStore((s) => s.setPowerState);
   const use24Hour = useDesktopStore((s) => s.use24Hour);
+  const wallpaperCatalog = useDesktopStore((s) => s.wallpaperCatalog);
   const selectedWallpaper = useDesktopStore((s) => s.selectedWallpaper);
+  const wallpaperMode = useDesktopStore((s) => s.wallpaperMode);
+  const manualWallpaperSceneId = useDesktopStore((s) => s.manualWallpaperSceneId);
   const resolvedTheme = useDesktopStore((s) => s.resolvedTheme);
   const lockScreenMessage = useDesktopStore((s) => s.lockScreenMessage);
   const lockScreenShowClock = useDesktopStore((s) => s.lockScreenShowClock);
@@ -108,7 +111,14 @@ export default function PowerOverlays() {
   }).format(now);
 
   const activeWallpaper =
-    WALLPAPER_CATALOG.find((w) => w.id === selectedWallpaper) || WALLPAPER_CATALOG[0];
+    wallpaperCatalog.find((w) => w.id === selectedWallpaper) || wallpaperCatalog[0];
+  const resolvedWallpaper = resolveDynamicWallpaperState({
+    wallpaper: activeWallpaper,
+    wallpaperMode,
+    manualSceneId: manualWallpaperSceneId,
+    resolvedTheme,
+    date: now,
+  });
 
   const lockBgStyle =
     activeWallpaper.type === "solid"
@@ -123,7 +133,7 @@ export default function PowerOverlays() {
           backgroundPosition: "center",
         }
       : {
-          backgroundImage: `url('${encodeURI(activeWallpaper.src)}')`,
+          backgroundImage: `url('${encodeURI(resolvedWallpaper.src || activeWallpaper.src)}')`,
           backgroundSize: "cover",
           backgroundPosition: "center",
         };

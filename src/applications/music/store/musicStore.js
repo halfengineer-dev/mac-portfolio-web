@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { audioEngine } from "../services/audioEngine.js";
 import { parseLrc } from "../services/metadataService.js";
-import { fetchMusicLibrary } from "../services/musicLibrary.js";
+import { fetchMusicLibrary, parseMusicLibraryManifest } from "../services/musicLibrary.js";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge.js";
 import {
   DEFAULT_PERSISTED_MUSIC_STATE,
   loadMusicStateFromIndexedDB,
@@ -215,7 +216,31 @@ export const useMusicStore = create((set, get) => ({
         if (idbSnapshot) persisted = idbSnapshot;
       }
 
-      const { songs } = await fetchMusicLibrary();
+      let songs = [];
+      let cmsPlaylists = [];
+      const cmsMusic = getCmsRuntimeData()?.music;
+      if (cmsMusic && Array.isArray(cmsMusic.songs) && cmsMusic.songs.length > 0) {
+        songs = parseMusicLibraryManifest({ songs: cmsMusic.songs }).songs;
+        cmsPlaylists = Array.isArray(cmsMusic.playlists) ? cmsMusic.playlists : [];
+      } else {
+        try {
+          const res = await fetch("/api/public/music", {
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok && (res.headers.get("content-type") || "").includes("json")) {
+            const payload = await res.json();
+            songs = parseMusicLibraryManifest({ songs: payload.songs || [] }).songs;
+            cmsPlaylists = Array.isArray(payload.playlists) ? payload.playlists : [];
+          }
+        } catch {
+          // Fallback below to static manifest
+        }
+        if (songs.length === 0) {
+          const loaded = await fetchMusicLibrary();
+          songs = loaded.songs;
+        }
+      }
       const songsById = Object.fromEntries(songs.map((song) => [song.id, song]));
 
       // Merge manifest default favorites on first visit if user hasn't customized
@@ -245,6 +270,21 @@ export const useMusicStore = create((set, get) => ({
           ? persisted.lastPosition || 0
           : 0;
 
+      const userPlaylists = (persisted.playlists || []).filter(
+        (p) => !cmsPlaylists.some((cp) => cp.id === p.id)
+      );
+      const mergedPlaylists = [
+        ...cmsPlaylists.map((cp) => ({
+          id: cp.id,
+          name: cp.name,
+          description: cp.description || "",
+          songIds: (cp.songIds || []).filter((id) => Boolean(songsById[id])),
+          isCmsPlaylist: true,
+          isDefault: Boolean(cp.isDefault),
+        })),
+        ...userPlaylists,
+      ];
+
       set({
         songs,
         songsById,
@@ -252,7 +292,7 @@ export const useMusicStore = create((set, get) => ({
         libraryLoaded: true,
         libraryError: null,
         favorites: mergedFavorites,
-        playlists: persisted.playlists || [],
+        playlists: mergedPlaylists,
         recentlyPlayed: (persisted.recentlyPlayed || []).filter((r) => Boolean(songsById[r.songId])),
         queueIds: fallbackQueueIds,
         queueIndex: restoredIndex,

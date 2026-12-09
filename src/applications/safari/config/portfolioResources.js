@@ -1,5 +1,6 @@
 import { blogPosts, socials, techStack } from "../../../constants/index.js";
 import { EDUCATION_ITEMS, EXPERIENCE_ITEMS, OWNER_PROFILE } from "../../../constants/systemData.js";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge.js";
 
 /**
  * Centralized Portfolio Resource Registry for Safari.
@@ -261,27 +262,108 @@ export const portfolioResources = {
   ],
 };
 
-export function getProjectById(id) {
+export function getDynamicPortfolioResources(cmsOverride = null) {
+  const cms = cmsOverride || getCmsRuntimeData();
+  if (!cms) return portfolioResources;
+
+  const profile = cms.profile;
+  const owner = {
+    ...OWNER_PROFILE,
+    name: profile?.fullName || OWNER_PROFILE.name,
+    role: profile?.professionalTitle || profile?.shortHeadline || OWNER_PROFILE.role,
+    roles:
+      profile?.hero?.professionLabels?.length > 0
+        ? profile.hero.professionLabels
+        : OWNER_PROFILE.roles,
+    location: profile?.location || OWNER_PROFILE.location,
+    timezone: profile?.timezone || OWNER_PROFILE.timezone,
+    email: profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email,
+    website: profile?.website || OWNER_PROFILE.website,
+    availability: profile?.currentProfessionalStatus || OWNER_PROFILE.availability,
+    avatar: profile?.profileAvatar || profile?.profileImage || "/images/adrian.jpg",
+  };
+
+  const liveExperience =
+    cms.experiences?.length > 0
+      ? cms.experiences.map((e) => ({
+          ...e,
+          role: e.jobTitle || e.role,
+          period:
+            e.period ||
+            `${e.startDate || ""}${e.isCurrent ? " – Present" : e.endDate ? ` – ${e.endDate}` : ""}`,
+          highlights: e.responsibilities || e.highlights || [],
+        }))
+      : EXPERIENCE_ITEMS;
+
+  const liveProjects =
+    cms.projects?.length > 0
+      ? cms.projects
+          .filter((p) => p.visible !== false && p.showInListing !== false)
+          .map((p) => ({
+            id: p.slug || p.id,
+            title: p.name || p.title,
+            subtitle: p.category || "Portfolio Project",
+            category: p.category || "Full Stack",
+            summary: p.shortDescription || p.summary || p.detailedDescription || "",
+            techStack: p.technologies || p.techStack || [],
+            highlights: p.keyFeatures || p.highlights || [],
+            liveUrl: p.liveUrl || null,
+            repoUrl: p.githubUrl || p.repoUrl || null,
+            internalUrl: `portfolio://projects/${p.slug || p.id}`,
+            previewImage: p.coverImageUrl || p.thumbnailUrl || p.previewImage || "/images/project-1.png",
+            favicon: p.logoUrl || p.favicon || "/images/folder.png",
+            aliases: [
+              (p.slug || p.id || "").toLowerCase(),
+              (p.name || p.title || "").toLowerCase(),
+            ].filter(Boolean),
+          }))
+      : portfolioResources.projects;
+
+  const liveResume = {
+    ...portfolioResources.resume,
+    title: cms.activeResume?.displayName
+      ? `${owner.name} — ${cms.activeResume.displayName}`
+      : `${owner.name} — Resume`,
+    url: cms.activeResume?.publicUrl || portfolioResources.resume.url,
+    downloadFilename:
+      cms.activeResume?.originalFilename || portfolioResources.resume.downloadFilename,
+  };
+
+  return {
+    ...portfolioResources,
+    owner,
+    techStack: cms.techStack?.length > 0 ? cms.techStack : techStack,
+    experience: liveExperience,
+    education: cms.educations?.length > 0 ? cms.educations : EDUCATION_ITEMS,
+    articles: cms.articles?.length > 0 ? cms.articles : blogPosts,
+    resume: liveResume,
+    projects: liveProjects,
+  };
+}
+
+export function getProjectById(id, cmsOverride = null) {
   if (!id) return null;
   const clean = String(id).trim().toLowerCase();
-  return portfolioResources.projects.find((p) => p.id.toLowerCase() === clean) || null;
+  const res = getDynamicPortfolioResources(cmsOverride);
+  return res.projects.find((p) => p.id.toLowerCase() === clean) || null;
 }
 
 export function resolvePortfolioShortcut(rawInput) {
   const input = String(rawInput || "").trim().toLowerCase();
   if (!input) return null;
+  const res = getDynamicPortfolioResources();
 
-  if (portfolioResources.resume.aliases.includes(input) || input === "portfolio://resume") {
+  if (res.resume.aliases.includes(input) || input === "portfolio://resume") {
     return {
       url: "portfolio://resume",
-      title: portfolioResources.resume.title,
-      favicon: portfolioResources.resume.favicon,
+      title: res.resume.title,
+      favicon: res.resume.favicon,
       pageType: "pdf",
-      resource: portfolioResources.resume,
+      resource: res.resume,
     };
   }
 
-  for (const page of portfolioResources.pages) {
+  for (const page of res.pages) {
     if (input === page.internalUrl || page.aliases.includes(input)) {
       return {
         url: page.internalUrl,
@@ -293,7 +375,7 @@ export function resolvePortfolioShortcut(rawInput) {
     }
   }
 
-  for (const proj of portfolioResources.projects) {
+  for (const proj of res.projects) {
     if (
       input === proj.internalUrl ||
       input === proj.id ||
@@ -302,7 +384,7 @@ export function resolvePortfolioShortcut(rawInput) {
       const targetUrl = proj.liveUrl || proj.internalUrl;
       return {
         url: targetUrl,
-        title: `${proj.title} — Sourav Dubey`,
+        title: `${proj.title} — ${res.owner.name}`,
         favicon: proj.favicon,
         pageType: proj.liveUrl ? "external" : "portfolio",
         resource: proj,
@@ -314,16 +396,17 @@ export function resolvePortfolioShortcut(rawInput) {
 }
 
 export function getAllSearchablePortfolioEntries() {
+  const res = getDynamicPortfolioResources();
   const entries = [
     {
       id: "res-resume",
-      title: portfolioResources.resume.title,
-      url: portfolioResources.resume.internalUrl,
+      title: res.resume.title,
+      url: res.resume.internalUrl,
       subtitle: "View & Download PDF Resume",
-      favicon: portfolioResources.resume.favicon,
+      favicon: res.resume.favicon,
       kind: "portfolio",
     },
-    ...portfolioResources.pages.map((p) => ({
+    ...res.pages.map((p) => ({
       id: `res-page-${p.id}`,
       title: p.title,
       url: p.internalUrl,
@@ -331,7 +414,7 @@ export function getAllSearchablePortfolioEntries() {
       favicon: p.favicon,
       kind: "portfolio",
     })),
-    ...portfolioResources.projects.map((proj) => ({
+    ...res.projects.map((proj) => ({
       id: `res-proj-${proj.id}`,
       title: `${proj.title} (${proj.category})`,
       url: proj.liveUrl || proj.internalUrl,

@@ -9,6 +9,8 @@ import {
   DesktopWeatherWidget,
 } from "./DesktopWidgets";
 
+import { useCmsStore } from "#store/cmsStore";
+
 const DESKTOP_ITEMS = [
   { id: "mac-hd", label: "Macintosh HD", type: "drive", action: "finder-home" },
   { id: "about-me", label: "About Me", icon: "/images/folder.png", action: "about" },
@@ -116,7 +118,26 @@ export default function DesktopHome() {
     saveOffsets(WIDGET_OFFSETS_KEY, widgetOffsets);
   }, [widgetOffsets]);
 
-  const visibleItems = DESKTOP_ITEMS.filter((item) => desktopIcons[item.id] !== false);
+  const cmsData = useCmsStore((s) => s.data);
+  const cmsIcons = cmsData?.desktopConfig?.desktopIcons;
+  const heroCfg = cmsData?.profile?.hero;
+  const desktopWelcome = cmsData?.desktopConfig?.welcome;
+  const baseItemMap = new Map(DESKTOP_ITEMS.map((item) => [item.id, item]));
+  const effectiveDesktopItems =
+    Array.isArray(cmsIcons) && cmsIcons.length > 0
+      ? [...cmsIcons]
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          .filter((cfg) => cfg.visible !== false && baseItemMap.has(cfg.id))
+          .map((cfg) => {
+            const base = baseItemMap.get(cfg.id);
+            return {
+              ...base,
+              label: cfg.label || base.label,
+              icon: cfg.icon || base.icon,
+            };
+          })
+      : DESKTOP_ITEMS;
+  const visibleItems = effectiveDesktopItems.filter((item) => desktopIcons[item.id] !== false);
 
   const triggerItemAction = (action) => {
     if (action === "finder-home") {
@@ -294,15 +315,34 @@ export default function DesktopHome() {
       className="relative z-10 w-full h-full select-none overflow-hidden"
     >
       {/* Centered Editorial Hero Typography */}
-      {desktopHeroVisible && (
+      {desktopHeroVisible && (heroCfg?.visible ?? desktopWelcome?.visible ?? true) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 pb-10">
-          <div data-desktop-hero className="text-center max-w-3xl">
+          <div
+            data-desktop-hero
+            className={`max-w-3xl ${
+              heroCfg?.alignment === "left"
+                ? "text-left"
+                : heroCfg?.alignment === "right"
+                  ? "text-right"
+                  : "text-center"
+            }`}
+          >
+            {(heroCfg?.welcomeMessage || desktopWelcome?.introText) && (
+              <p className="mb-1.5 text-[11px] sm:text-[12px] tracking-[0.22em] uppercase text-white/75 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
+                {heroCfg?.welcomeMessage || desktopWelcome?.introText}
+              </p>
+            )}
             <h1 className="hero-title text-[28px] sm:text-[42px] md:text-[48px] text-white drop-shadow-[0_4px_22px_rgba(0,0,0,0.42)] leading-tight">
-              SOURAV DUBEY
+              {heroCfg?.mainNameText || desktopWelcome?.name || cmsData?.profile?.fullName?.toUpperCase() || "SOURAV DUBEY"}
             </h1>
             <p className="hero-subtitle mt-2.5 text-[10.5px] sm:text-[13px] text-white/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
-              FULL STACK &nbsp;·&nbsp; MOBILE &nbsp;·&nbsp; BLOCKCHAIN
+              {heroCfg?.subtitle || desktopWelcome?.subtitle || "FULL STACK · MOBILE · BLOCKCHAIN"}
             </p>
+            {heroCfg?.supportingDescription && (
+              <p className="mt-2 text-[11px] sm:text-[12.5px] text-white/80 max-w-xl mx-auto drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
+                {heroCfg.supportingDescription}
+              </p>
+            )}
             <div
               aria-hidden="true"
               className="mx-auto mt-4 w-16 sm:w-20 h-[1.5px] rounded-full bg-white/55 shadow-[0_0_12px_rgba(255,255,255,0.45)]"

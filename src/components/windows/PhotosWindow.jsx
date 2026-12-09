@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { gallery, photosLinks } from "#constants";
 import { useDesktopStore } from "../../store/desktopStore";
+import { useCmsStore } from "../../store/cmsStore";
 import WindowFrame from "./WindowFrame";
 
 export default function PhotosWindow() {
   const [selectedCat, setSelectedCat] = useState("Library");
   const openWindow = useDesktopStore((s) => s.openWindow);
+  const cmsGallery = useCmsStore((s) => s.data.gallery);
+  const sourceGallery = cmsGallery?.length > 0 ? cmsGallery : gallery;
 
   const filtered =
     selectedCat === "Library"
-      ? gallery
-      : gallery.filter((g) => g.category === selectedCat);
+      ? sourceGallery
+      : sourceGallery.filter((g) => g.category === selectedCat);
 
-  const items = filtered.length > 0 ? filtered : gallery;
+  const items = filtered.length > 0 ? filtered : sourceGallery;
 
   return (
     <WindowFrame

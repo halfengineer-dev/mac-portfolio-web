@@ -36,8 +36,8 @@ export default function DeviceStatusBar({
       title="Simulated status bar (browser local time; signal & battery are simulated)"
       className={`${
         overlay ? "absolute top-0 inset-x-0 pointer-events-none" : "relative shrink-0"
-      } z-30 select-none px-5 flex items-center justify-between text-[11.5px] font-semibold tracking-tight ${fgClass} ${
-        deviceProfile === "iphone" ? "h-[44px] pt-1.5" : "h-[34px] pt-0.5"
+      } z-30 select-none flex items-center justify-between text-[11.5px] font-semibold tracking-tight ${fgClass} ${
+        deviceProfile === "iphone" ? "h-[44px] pt-1.5 px-6" : "h-[34px] pt-0.5 px-5"
       }`}
     >
       {/* Left: Local Time */}

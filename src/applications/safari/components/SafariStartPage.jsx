@@ -13,13 +13,16 @@ import {
 } from "lucide-react";
 import { useOutsideClick } from "../../../hooks/useOutsideClick.js";
 import { useDesktopStore } from "../../../store/desktopStore.js";
-import { portfolioResources } from "../config/portfolioResources.js";
+import { useCmsStore } from "../../../store/cmsStore";
+import { getDynamicPortfolioResources } from "../config/portfolioResources.js";
 import { START_PAGE_WALLPAPERS } from "../config/safariConfig.js";
 import { useSafariStore } from "../store/safariStore.js";
 
 export default function SafariStartPage({ isPrivate = false }) {
   const resolvedTheme = useDesktopStore((s) => s.resolvedTheme);
   const bookmarks = useSafariStore((s) => s.bookmarks);
+  const cmsData = useCmsStore((s) => s.data);
+  const liveResources = getDynamicPortfolioResources(cmsData);
   const readingList = useSafariStore((s) => s.readingList);
   const history = useSafariStore((s) => s.history);
   const settings = useSafariStore((s) => s.settings);
@@ -38,10 +41,27 @@ export default function SafariStartPage({ isPrivate = false }) {
   useOutsideClick(customizeRef, () => setCustomizeOpen(false), customizeOpen);
 
   const sp = settings.startPage;
-  const favorites = useMemo(
-    () => bookmarks.filter((b) => b.folderId === "favorites"),
-    [bookmarks]
-  );
+  const cmsSafariLinks = cmsData?.safariLinks;
+  const favorites = useMemo(() => {
+    if (Array.isArray(cmsSafariLinks) && cmsSafariLinks.length > 0) {
+      const cmsFavs = cmsSafariLinks
+        .filter((l) => l.visible !== false && (l.folderId === "favorites" || l.category === "favorite" || l.category === "featured"))
+        .map((l) => ({
+          id: l.id,
+          title: l.title,
+          url: l.url,
+          favicon: l.favicon || "/images/safari.png",
+          folderId: "favorites",
+          accent: l.accent || "#007aff",
+        }));
+      const cmsIds = new Set(cmsFavs.map((f) => f.id));
+      const userAdded = bookmarks.filter(
+        (b) => b.folderId === "favorites" && !b.id.startsWith("fav-") && !cmsIds.has(b.id)
+      );
+      return [...cmsFavs, ...userAdded];
+    }
+    return bookmarks.filter((b) => b.folderId === "favorites");
+  }, [bookmarks, cmsSafariLinks]);
   const frequentlyVisited = useMemo(
     () => (isPrivate ? [] : getFrequentlyVisited()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -259,7 +279,7 @@ export default function SafariStartPage({ isPrivate = false }) {
                 <span>Engineering Notes</span>
               </div>
               <p className="text-[11.5px] opacity-75 mt-1">
-                {portfolioResources.articles.length} technical case studies on React Native &
+                {liveResources.articles.length} technical case studies on React Native &
                 Web3.
               </p>
             </button>

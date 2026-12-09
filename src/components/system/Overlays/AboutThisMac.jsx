@@ -1,10 +1,25 @@
 import { Cpu, Globe, MapPin, ShieldCheck } from "lucide-react";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { useDesktopStore } from "../../../store/desktopStore";
+import { useCmsStore } from "../../../store/cmsStore";
 import WindowFrame from "../../windows/WindowFrame";
 
 export default function AboutThisMac() {
   const openWindow = useDesktopStore((s) => s.openWindow);
+  const profile = useCmsStore((s) => s.data.profile);
+
+  const name = profile?.fullName || OWNER_PROFILE.name;
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("") || "SD";
+  const roles =
+    profile?.hero?.professionLabels?.length > 0
+      ? profile.hero.professionLabels
+      : OWNER_PROFILE.roles;
+  const sys = profile?.systemIdentity;
 
   return (
     <WindowFrame
@@ -14,17 +29,25 @@ export default function AboutThisMac() {
       initialPosition={{ top: 88, left: 160 }}
     >
       <div className="p-6 flex flex-col items-center text-center">
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#007aff] via-[#5856d6] to-[#af52de] text-white flex items-center justify-center text-[26px] font-bold shadow-lg mb-4">
-          SD
-        </div>
+        {profile?.profileAvatar ? (
+          <img
+            src={profile.profileAvatar}
+            alt={name}
+            className="w-20 h-20 rounded-2xl object-cover shadow-lg mb-4"
+          />
+        ) : (
+          <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#007aff] via-[#5856d6] to-[#af52de] text-white flex items-center justify-center text-[26px] font-bold shadow-lg mb-4">
+            {initials}
+          </div>
+        )}
 
-        <h3 className="text-[20px] font-bold tracking-tight">{OWNER_PROFILE.name}</h3>
+        <h3 className="text-[20px] font-bold tracking-tight">{name}</h3>
         <p className="text-[12px] font-medium text-[#007aff] mt-0.5">
-          {OWNER_PROFILE.portfolioVersion}
+          {sys?.portfolioVersion || OWNER_PROFILE.portfolioVersion}
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
-          {OWNER_PROFILE.roles.map((role) => (
+          {roles.map((role) => (
             <span
               key={role}
               className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/7 dark:bg-white/10"
@@ -39,25 +62,33 @@ export default function AboutThisMac() {
             <span className="opacity-60 flex items-center gap-1.5">
               <Cpu className="w-3.5 h-3.5" /> System
             </span>
-            <span className="font-medium text-right">{OWNER_PROFILE.osName}</span>
+            <span className="font-medium text-right">
+              {sys?.osName || OWNER_PROFILE.osName}
+            </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="opacity-60 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" /> Location
             </span>
-            <span className="font-medium text-right">{OWNER_PROFILE.location}</span>
+            <span className="font-medium text-right">
+              {profile?.location || OWNER_PROFILE.location}
+            </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="opacity-60 flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5" /> Website
             </span>
-            <span className="font-medium text-right">{OWNER_PROFILE.website}</span>
+            <span className="font-medium text-right">
+              {profile?.website || OWNER_PROFILE.website}
+            </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="opacity-60 flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" /> Serial
             </span>
-            <span className="font-mono text-[11px] opacity-80">{OWNER_PROFILE.serialNumber}</span>
+            <span className="font-mono text-[11px] opacity-80">
+              {sys?.serialNumber || OWNER_PROFILE.serialNumber}
+            </span>
           </div>
         </div>
 

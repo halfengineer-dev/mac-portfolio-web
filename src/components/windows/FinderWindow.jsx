@@ -1,6 +1,7 @@
 import { ArrowLeft, Columns3, GalleryHorizontal, LayoutGrid, List } from "lucide-react";
 import { locations } from "#constants";
 import { useDesktopStore } from "../../store/desktopStore";
+import { useCmsStore } from "../../store/cmsStore";
 import WindowFrame from "./WindowFrame";
 
 export default function FinderWindow() {
@@ -17,20 +18,24 @@ export default function FinderWindow() {
   const setFinderSelectedItem = useDesktopStore((s) => s.setFinderSelectedItem);
   const openWindow = useDesktopStore((s) => s.openWindow);
 
-  const activeLocation = locations[finderLocation] || locations.work;
+  const cmsLocations = useCmsStore((s) => s.data.finder?.locations);
+  const activeLocations =
+    cmsLocations && Object.keys(cmsLocations).length > 0 ? cmsLocations : locations;
+
+  const activeLocation = activeLocations[finderLocation] || activeLocations.work || locations.work;
   const activeFolder =
     finderFolderId !== null
-      ? activeLocation.children.find((c) => c.id === finderFolderId) || null
+      ? (activeLocation.children || []).find((c) => c.id === finderFolderId) || null
       : null;
 
-  const currentItems = activeFolder ? activeFolder.children : activeLocation.children;
+  const currentItems = activeFolder ? activeFolder.children || [] : activeLocation.children || [];
 
   const handleOpenItem = (item) => {
     if (item.kind === "folder") {
       setFinderFolderId(item.id);
       return;
     }
-    if (item.fileType === "txt") {
+    if (item.fileType === "txt" || item.fileType === "md" || item.fileType === "json") {
       openWindow("txtfile", item);
     } else if (item.fileType === "img") {
       openWindow("imgfile", item);
@@ -112,7 +117,7 @@ export default function FinderWindow() {
                 Favorites
               </h3>
               <ul className="space-y-0.5">
-                {Object.values(locations).map((loc) => {
+                {Object.values(activeLocations).map((loc) => {
                   const active = finderLocation === loc.type;
                   return (
                     <li key={loc.id}>
@@ -139,7 +144,9 @@ export default function FinderWindow() {
                 Featured Work
               </h3>
               <ul className="space-y-0.5">
-                {locations.work.children.map((proj) => (
+                {(activeLocations.work?.children || [])
+                  .filter((proj) => proj.kind === "folder")
+                  .map((proj) => (
                   <li key={proj.id}>
                     <button
                       type="button"

@@ -18,7 +18,8 @@ import {
 import { useDesktopStore } from "../../store/desktopStore";
 import WindowFrame from "./WindowFrame";
 import { useWindowFrameControls } from "./windowControlsContext";
-import { DEFAULT_CONTACTS } from "./contactData";
+import { DEFAULT_CONTACTS, buildCmsContacts } from "./contactData";
+import { useCmsStore } from "../../store/cmsStore";
 import MouseMemojiAvatar from "./MouseMemojiAvatar";
 
 function ContactAvatar({ contact, size = "sm" }) {
@@ -33,6 +34,16 @@ function ContactAvatar({ contact, size = "sm" }) {
 
   if (contact.avatarType === "memoji") {
     return <MouseMemojiAvatar className={dim} />;
+  }
+
+  if (contact.avatarType === "img" && contact.avatarSrc) {
+    return (
+      <img
+        src={contact.avatarSrc}
+        alt={contact.displayName || contact.name || ""}
+        className={`${dim} rounded-full object-cover shrink-0 shadow-md ring-1 ring-white/15`}
+      />
+    );
   }
 
   if (contact.avatarType === "icon" && contact.iconSrc) {
@@ -298,8 +309,20 @@ function ContactBody() {
   const showToast = useDesktopStore((s) => s.showToast);
   const openWindow = useDesktopStore((s) => s.openWindow);
 
-  const [contacts, setContacts] = useState(DEFAULT_CONTACTS);
-  const [selectedId, setSelectedId] = useState(DEFAULT_CONTACTS[0].id);
+  const cmsData = useCmsStore((s) => s.data);
+  const cmsContacts = useMemo(() => buildCmsContacts(cmsData), [cmsData]);
+
+  const [customContacts, setCustomContacts] = useState([]);
+  const [localOverrides, setLocalOverrides] = useState({});
+  const [selectedId, setSelectedId] = useState(cmsContacts[0]?.id || DEFAULT_CONTACTS[0].id);
+
+  const contacts = useMemo(
+    () =>
+      [...cmsContacts, ...customContacts].map((c) =>
+        localOverrides[c.id] ? { ...c, ...localOverrides[c.id] } : c
+      ),
+    [cmsContacts, customContacts, localOverrides]
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [showSidebar, setShowSidebar] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
@@ -373,21 +396,22 @@ function ContactBody() {
   };
 
   const handleToggleShareVisibility = (contactId) => {
-    setContacts((prev) =>
-      prev.map((c) => {
-        if (c.id !== contactId) return c;
-        const next =
-          c.sharedLabel === "Contacts Only" ? "Always Ask" : "Contacts Only";
-        showToast("Name & Photo Sharing", `Set to ${next}`, { appId: "contact" });
-        return { ...c, sharedLabel: next };
-      })
-    );
+    const target = contacts.find((c) => c.id === contactId);
+    if (!target) return;
+    const next =
+      target.sharedLabel === "Contacts Only" ? "Always Ask" : "Contacts Only";
+    showToast("Name & Photo Sharing", `Set to ${next}`, { appId: "contact" });
+    setLocalOverrides((prev) => ({
+      ...prev,
+      [contactId]: { ...(prev[contactId] || {}), sharedLabel: next },
+    }));
   };
 
   const handleUpdateField = (field, value) => {
-    setContacts((prev) =>
-      prev.map((c) => (c.id === selectedContact.id ? { ...c, [field]: value } : c))
-    );
+    setLocalOverrides((prev) => ({
+      ...prev,
+      [selectedContact.id]: { ...(prev[selectedContact.id] || {}), [field]: value },
+    }));
   };
 
   const handleAddContact = ({ name, email, role, notes }) => {
@@ -417,7 +441,7 @@ function ContactBody() {
       posterGlow: "rgba(114, 194, 96, 0.16)",
       accentLabelColor: "#6fd163",
     };
-    setContacts((prev) => [...prev, newContact]);
+    setCustomContacts((prev) => [...prev, newContact]);
     setSelectedId(id);
     setMobileShowList(false);
     showToast("Contact Added", name, { appId: "contact" });

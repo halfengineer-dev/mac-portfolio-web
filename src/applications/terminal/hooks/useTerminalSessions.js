@@ -4,6 +4,7 @@ import { CommandHistory } from "../engine/CommandHistory.js";
 import { line, span } from "../engine/OutputFormatter.js";
 import { ShellEngine } from "../engine/ShellEngine.js";
 import { VirtualFileSystem } from "../engine/VirtualFileSystem.js";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge.js";
 
 function formatLoginDate() {
   const now = new Date();
@@ -11,34 +12,43 @@ function formatLoginDate() {
 }
 
 export function createWelcomeLines() {
-  return [
+  const cms = getCmsRuntimeData();
+  const term = cms?.desktopConfig?.terminal;
+  const title = term?.bannerTitle || "Welcome to Sourav's Terminal.";
+  const sub = term?.welcomeOutput || "macOS Tahoe Portfolio Environment";
+  const helpText = term?.helpText;
+  const demoCommands =
+    Array.isArray(term?.demoCommands) && term.demoCommands.length > 0
+      ? term.demoCommands.slice(0, 4)
+      : ["help", "about", "projects"];
+
+  const out = [
     line([span(`Last login: ${formatLoginDate()} on ttys001`, "muted")]),
     line(""),
-    line([span("Welcome to Sourav's Terminal.", "success")]),
-    line([span("macOS Tahoe Portfolio Environment", "info")]),
-    line(""),
-    line([
-      span("Type ", "muted"),
-      span("'help'", "success"),
-      span(" to see available commands.", "muted"),
-    ]),
-    line([
-      span("Type ", "muted"),
-      span("'about'", "success"),
-      span(" to learn more about Sourav.", "muted"),
-    ]),
-    line([
-      span("Type ", "muted"),
-      span("'projects'", "success"),
-      span(" to explore my work.", "muted"),
-    ]),
+    line([span(title, "success")]),
+    line([span(sub, "info")]),
     line(""),
   ];
+  if (helpText) {
+    out.push(line([span(helpText, "muted")]));
+  }
+  for (const cmd of demoCommands) {
+    out.push(
+      line([
+        span("Type ", "muted"),
+        span(`'${cmd}'`, "success"),
+        span(" to run.", "muted"),
+      ])
+    );
+  }
+  out.push(line(""));
+  return out;
 }
 
 function buildPromptText(engine, promptStyle) {
-  const user = engine.env.get("USER") || "sourav";
-  const host = engine.env.get("HOSTNAME") || "macbook";
+  const cmsTerm = getCmsRuntimeData()?.desktopConfig?.terminal;
+  const user = cmsTerm?.promptUsername || engine.env.get("USER") || "sourav";
+  const host = cmsTerm?.promptHost || engine.env.get("HOSTNAME") || "macbook";
   const dir = engine.getDisplayDir();
   const branch = engine.getGitBranch();
 

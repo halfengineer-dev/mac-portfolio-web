@@ -1,6 +1,97 @@
 import { OWNER_PROFILE } from "../../constants/systemData";
 import { socials } from "#constants";
 
+export function buildCmsContacts(cmsData) {
+  const profile = cmsData?.profile;
+  const socialLinks = cmsData?.socialLinks?.length ? cmsData.socialLinks : socials;
+  const projects = cmsData?.projects || [];
+
+  const fullName = profile?.fullName || OWNER_PROFILE.name;
+  const initials = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("") || "SD";
+  const website = profile?.website || OWNER_PROFILE.website;
+  const visibleEmail =
+    profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
+  const visiblePhone =
+    profile?.showPhonePublic === true && profile?.phone ? profile.phone : undefined;
+
+  const myCard = {
+    id: "sourav-my-card",
+    name: fullName.toLowerCase(),
+    displayName: fullName,
+    subtitle: "My Card",
+    section: "MY_CARD",
+    isMyCard: true,
+    avatarType: profile?.profileAvatar ? "img" : "memoji",
+    avatarSrc: profile?.profileAvatar || undefined,
+    initials,
+    role: profile?.professionalTitle || profile?.shortHeadline || OWNER_PROFILE.role,
+    location: profile?.location || OWNER_PROFILE.location,
+    timezone: profile?.timezone || OWNER_PROFILE.timezone,
+    availability: profile?.currentProfessionalStatus || OWNER_PROFILE.availability,
+    email: visibleEmail,
+    phone: visiblePhone,
+    emailLabel: "home",
+    website: website.replace(/^https?:\/\//, ""),
+    websiteUrl: website,
+    sharedLabel: "Contacts Only",
+    notes:
+      profile?.shortIntroduction ||
+      profile?.description ||
+      "Full Stack Developer, App Developer & Blockchain Enthusiast based in Ludhiana, India. Building React Native apps, Next.js platforms & EVM smart contracts.",
+    posterGradient: "linear-gradient(180deg, #324725 0%, #26381d 48%, #1c2a15 100%)",
+    posterGlow: "rgba(114, 194, 96, 0.18)",
+    accentLabelColor: "#6fd163",
+    socials: socialLinks.map((s) => ({
+      id: s.id,
+      text: s.label || s.text || s.platform,
+      link: s.url || s.link,
+      icon: s.icon,
+      bg: s.bg,
+    })),
+  };
+
+  if (projects.length === 0) {
+    return [myCard, ...DEFAULT_CONTACTS.slice(1)];
+  }
+
+  const projectCards = projects
+    .filter((p) => p.visible !== false)
+    .map((p) => {
+      const displayName = p.name || p.title || "Project";
+      const words = displayName.split(/\s+/).filter(Boolean);
+      const projInitials =
+        words.length >= 2
+          ? (words[0][0] + words[1][0]).toUpperCase()
+          : displayName.slice(0, 2).toUpperCase();
+      const url = p.liveUrl || p.githubUrl || p.repoUrl || website;
+      return {
+        id: p.slug || p.id,
+        name: displayName,
+        subtitle: p.category || "Portfolio Project",
+        section: displayName[0].toUpperCase(),
+        avatarType: p.logoUrl || p.thumbnailUrl ? "icon" : "initials",
+        iconSrc: p.logoUrl || p.thumbnailUrl || undefined,
+        initials: projInitials,
+        avatarBg: "linear-gradient(145deg, #007aff 0%, #5856d6 100%)",
+        role: p.shortDescription || p.summary || p.category,
+        location: p.infrastructure || p.category || "Portfolio",
+        email: visibleEmail,
+        emailLabel: "support",
+        website: url ? url.replace(/^https?:\/\//, "") : "",
+        websiteUrl: url,
+        sharedLabel: "Public Project",
+        notes: p.detailedDescription || p.shortDescription || "",
+      };
+    });
+
+  return [myCard, ...projectCards];
+}
+
 export const DEFAULT_CONTACTS = [
   {
     id: "sourav-my-card",

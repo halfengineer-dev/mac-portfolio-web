@@ -4,6 +4,7 @@ import {
   EXPERIENCE_ITEMS,
   OWNER_PROFILE,
 } from "../../../constants/systemData.js";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge.js";
 import { TERMINAL_LIMITS, TERMINAL_STORAGE_KEYS } from "../config/terminal.config.js";
 
 const IDB_DB_NAME = "sourav_portfolio_terminal";
@@ -43,11 +44,14 @@ function createFileNode(name, content = "", opts = {}) {
   };
 }
 
-function formatProjectsFiles() {
+function formatProjectsFiles(liveLocations = locations, ownerName = OWNER_PROFILE.name) {
   const projectDirs = {};
-  for (const project of locations.work.children) {
+  for (const project of (liveLocations?.work?.children || []).filter((c) => c.kind === "folder")) {
     const dirSlug = project.name;
-    const overviewTxt = project.children.find((c) => c.fileType === "txt");
+    const overviewTxt = (project.children || []).find((c) => c.fileType === "txt" || c.fileType === "md");
+    const descLines =
+      overviewTxt?.description ||
+      (typeof overviewTxt?.content === "string" ? overviewTxt.content.split("\n") : []);
     const readmeContent = [
       `# ${project.name}`,
       "",
@@ -56,9 +60,9 @@ function formatProjectsFiles() {
       `## Tech Stack`,
       ...(project.techStack || []).map((t) => `- ${t}`),
       "",
-      ...(overviewTxt?.description || []),
+      ...descLines,
       "",
-      `Author: ${OWNER_PROFILE.name}`,
+      `Author: ${ownerName}`,
     ].join("\n");
 
     const pkgJson = JSON.stringify(
@@ -67,7 +71,7 @@ function formatProjectsFiles() {
         version: "1.0.0",
         private: true,
         description: project.summary || "",
-        author: OWNER_PROFILE.name,
+        author: ownerName,
         scripts: {
           dev: "vite",
           build: "vite build",
@@ -168,45 +172,77 @@ function formatProjectsFiles() {
 }
 
 export function buildInitialVFSTree() {
-  const aboutTxt = locations.about.children.find((c) => c.fileType === "txt");
-  const aboutContent = [
-    aboutTxt?.subtitle || OWNER_PROFILE.name,
-    "",
-    ...(aboutTxt?.description || []),
-  ].join("\n");
+  const cms = getCmsRuntimeData();
+  const profile = cms?.profile;
+  const ownerName = profile?.fullName || OWNER_PROFILE.name;
+  const ownerRole = profile?.professionalTitle || OWNER_PROFILE.role;
+  const ownerLocation = profile?.location || OWNER_PROFILE.location;
+  const ownerEmail =
+    profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
+  const ownerWebsite = profile?.website || OWNER_PROFILE.website;
+  const ownerVersion = profile?.systemIdentity?.portfolioVersion || OWNER_PROFILE.portfolioVersion;
+  const ownerUsername = cms?.desktopConfig?.terminal?.promptUsername || "sourav";
+
+  const liveLocations = cms?.finder?.locations?.work ? cms.finder.locations : locations;
+  const liveTechStack = cms?.techStack?.length ? cms.techStack : techStack;
+  const liveExp = cms?.experiences?.length ? cms.experiences : EXPERIENCE_ITEMS;
+  const liveEdu = cms?.educations?.length ? cms.educations : EDUCATION_ITEMS;
+  const liveArticles = cms?.articles?.length ? cms.articles : blogPosts;
+  const liveSocials = cms?.socialLinks?.length
+    ? cms.socialLinks.map((s) => ({ text: s.label || s.text || s.platform, link: s.url || s.link }))
+    : socials;
+
+  const aboutChildren = liveLocations?.about?.children || locations.about.children;
+  const aboutTxt = aboutChildren.find((c) => c.fileType === "txt" || c.fileType === "md");
+  const aboutContent =
+    typeof aboutTxt?.content === "string" && aboutTxt.content.length > 0
+      ? aboutTxt.content
+      : [aboutTxt?.subtitle || ownerName, "", ...(aboutTxt?.description || [])].join("\n");
 
   const skillsText = [
-    `# Technical Skills — ${OWNER_PROFILE.name}`,
+    `# Technical Skills — ${ownerName}`,
     "",
-    ...techStack.map((group) => `${group.category}: ${group.items.join(", ")}`),
+    ...liveTechStack.map((group) => `${group.category}: ${(group.items || []).join(", ")}`),
   ].join("\n");
 
   const experienceText = [
-    `# Work Experience — ${OWNER_PROFILE.name}`,
+    `# Work Experience — ${ownerName}`,
     "",
-    ...EXPERIENCE_ITEMS.flatMap((exp) => [
-      `${exp.role} | ${exp.company} (${exp.period})`,
-      `Location: ${exp.location}`,
-      ...exp.highlights.map((h) => `  * ${h}`),
-      `Tags: ${exp.tags.join(", ")}`,
-      "",
-    ]),
+    ...liveExp.flatMap((exp) => {
+      const title = exp.jobTitle || exp.role;
+      const period =
+        exp.period ||
+        `${exp.startDate || ""}${exp.isCurrent ? " – Present" : exp.endDate ? ` – ${exp.endDate}` : ""}`;
+      const bullets = exp.responsibilities || exp.highlights || [];
+      const tags = exp.technologies || exp.tags || [];
+      return [
+        `${title} | ${exp.company} (${period})`,
+        `Location: ${exp.location}`,
+        ...bullets.map((h) => `  * ${h}`),
+        `Tags: ${tags.join(", ")}`,
+        "",
+      ];
+    }),
   ].join("\n");
 
   const educationText = [
-    `# Education — ${OWNER_PROFILE.name}`,
+    `# Education — ${ownerName}`,
     "",
-    ...EDUCATION_ITEMS.flatMap((edu) => [
-      `${edu.degree}`,
-      `${edu.institution} · ${edu.location} (${edu.period})`,
-      `Focus: ${edu.focus}`,
-      "",
-    ]),
+    ...liveEdu.flatMap((edu) => {
+      const period = edu.period || [edu.startYear, edu.endYear].filter(Boolean).join(" – ");
+      const focus = edu.fieldOfStudy || edu.focus || edu.description || "";
+      return [
+        `${edu.degree}`,
+        `${edu.institution}${edu.location ? ` · ${edu.location}` : ""} (${period})`,
+        `Focus: ${focus}`,
+        "",
+      ];
+    }),
   ].join("\n");
 
   const resumeText = [
-    `${OWNER_PROFILE.name} — ${OWNER_PROFILE.role}`,
-    `${OWNER_PROFILE.location} | ${OWNER_PROFILE.email} | ${OWNER_PROFILE.website}`,
+    `${ownerName} — ${ownerRole}`,
+    [ownerLocation, ownerEmail, ownerWebsite].filter(Boolean).join(" | "),
     "",
     experienceText,
     educationText,
@@ -214,10 +250,11 @@ export function buildInitialVFSTree() {
   ].join("\n");
 
   const zshrcContent = [
-    "# Sourav's macOS Tahoe zsh configuration",
+    `# ${ownerName}'s macOS Tahoe zsh configuration`,
     'export EDITOR="vim"',
     'export LANG="en_US.UTF-8"',
-    'export PORTFOLIO_OWNER="Sourav Dubey"',
+    `export PORTFOLIO_OWNER="${ownerName}"`,
+    `export PORTFOLIO_USER="${ownerUsername}"`,
     "",
     "# Helpful aliases",
     "alias ll='ls -lah'",
@@ -245,15 +282,32 @@ export function buildInitialVFSTree() {
     'export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"',
   ].join("\n");
 
-  const articlesTxt = blogPosts
+  const articlesTxt = liveArticles
     .map((p) => `[${p.date}] ${p.title}\n${p.summary}\n${p.link}\n`)
     .join("\n");
 
-  const socialsTxt = socials
+  const socialsTxt = liveSocials
     .map((s) => `${s.text}: ${s.link}`)
     .join("\n");
 
-  const projectDirs = formatProjectsFiles();
+  const projectDirs = formatProjectsFiles(liveLocations, ownerName);
+
+  const aboutDirFiles = {
+    "about-sourav.txt": createFileNode("about-sourav.txt", aboutContent, {
+      meta: { windowAction: "txtfile", payload: aboutTxt || locations.about.children[2] },
+    }),
+  };
+  for (const doc of aboutChildren) {
+    if (doc.fileType === "txt" || doc.fileType === "md" || doc.fileType === "json") {
+      const text =
+        typeof doc.content === "string" && doc.content.length > 0
+          ? doc.content
+          : [doc.subtitle || doc.name, "", ...(doc.description || [])].join("\n");
+      aboutDirFiles[doc.name] = createFileNode(doc.name, text, {
+        meta: { windowAction: "txtfile", payload: doc },
+      });
+    }
+  }
 
   const appsMap = {};
   for (const appName of [
@@ -280,7 +334,7 @@ export function buildInitialVFSTree() {
         CoreServices: createDirNode("CoreServices", {
           "SystemVersion.plist": createFileNode(
             "SystemVersion.plist",
-            `ProductName: macOS Tahoe\nProductVersion: 26.5.2\nPortfolioBuild: ${OWNER_PROFILE.portfolioVersion}\n`
+            `ProductName: macOS Tahoe\nProductVersion: 26.5.2\nPortfolioBuild: ${ownerVersion}\n`
           ),
         }),
       }),
@@ -299,21 +353,15 @@ export function buildInitialVFSTree() {
     Users: createDirNode("Users", {
       sourav: createDirNode("sourav", {
         Desktop: createDirNode("Desktop", {
-          "About Me": createDirNode(
-            "About Me",
-            {
-              "about-sourav.txt": createFileNode("about-sourav.txt", aboutContent, {
-                meta: { windowAction: "txtfile", payload: locations.about.children[2] },
-              }),
-            },
-            { meta: { finderLocation: "about", finderFolderId: null } }
-          ),
+          "About Me": createDirNode("About Me", aboutDirFiles, {
+            meta: { finderLocation: "about", finderFolderId: null },
+          }),
           Projects: createDirNode("Projects", structuredCloneFallback(projectDirs), {
             meta: { finderLocation: "work", finderFolderId: null },
           }),
           "Resume.pdf": createFileNode(
             "Resume.pdf",
-            "%PDF-1.4\n% Sourav_Dubey_Resume.pdf — Open with `open Resume.pdf` or `resume`.\n",
+            `%PDF-1.4\n% ${cms?.activeResume?.originalFilename || "Sourav_Dubey_Resume.pdf"} — Open with \`open Resume.pdf\` or \`resume\`.\n`,
             { meta: { windowAction: "resume" } }
           ),
           Contact: createDirNode(
@@ -321,7 +369,7 @@ export function buildInitialVFSTree() {
             {
               "contact.txt": createFileNode(
                 "contact.txt",
-                `Email: ${OWNER_PROFILE.email}\nLocation: ${OWNER_PROFILE.location}\n${socialsTxt}\n`,
+                `${ownerEmail ? `Email: ${ownerEmail}\n` : ""}Location: ${ownerLocation}\n${socialsTxt}\n`,
                 { meta: { windowAction: "contact" } }
               ),
             },

@@ -1,4 +1,4 @@
-import { blogPosts, locations, socials, techStack } from "#constants";
+import { blogPosts, locations, socials } from "#constants";
 import {
   EDUCATION_ITEMS,
   EXPERIENCE_ITEMS,
@@ -6,16 +6,26 @@ import {
 } from "../../../constants/systemData";
 import { useCalendarStore } from "../../../applications/calendar/store/calendarStore";
 import { useMusicStore } from "../../../applications/music/store/musicStore";
-import { portfolioResources } from "../../../applications/safari/config/portfolioResources";
+import { getDynamicPortfolioResources, portfolioResources } from "../../../applications/safari/config/portfolioResources";
 import { SIDEBAR_GROUPS } from "../../../applications/settings/config/settingsConfig";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge";
 
 export function buildSpotlightIndex(store) {
   const items = [];
   const cats = store.spotlightCategories || {};
   const isCatEnabled = (cat) => cats[cat] !== false;
+  const cms = getCmsRuntimeData();
+  const res = getDynamicPortfolioResources(cms);
+  const liveLocations = cms?.finder?.locations?.work ? cms.finder.locations : locations;
+  const liveSocials =
+    cms?.socialLinks?.length > 0
+      ? cms.socialLinks.map((s) => ({ id: s.id, text: s.label || s.text || s.platform }))
+      : socials;
 
-  // 1. Projects from WORK_LOCATION (Jikeleza, ChainVault, AI Resume Analyzer)
-  locations.work.children.forEach((project) => {
+  // 1. Projects from Finder / CMS
+  (liveLocations.work?.children || [])
+    .filter((c) => c.kind === "folder")
+    .forEach((project) => {
     items.push({
       id: `project-${project.id}`,
       category: "Projects",
@@ -45,8 +55,8 @@ export function buildSpotlightIndex(store) {
     });
   });
 
-  // 2. Skills (React Native, TypeScript, Solidity, etc.)
-  techStack.forEach((group) => {
+  // 2. Skills
+  res.techStack.forEach((group) => {
     group.items.forEach((skill) => {
       items.push({
         id: `skill-${group.category}-${skill}`,
@@ -72,20 +82,22 @@ export function buildSpotlightIndex(store) {
   });
 
   // 3. Experience
-  EXPERIENCE_ITEMS.forEach((exp) => {
+  res.experience.forEach((exp) => {
+    const tags = exp.technologies || exp.tags || [];
+    const highlights = exp.responsibilities || exp.highlights || [];
     items.push({
       id: exp.id,
       category: "Experience",
       title: `${exp.role} — ${exp.company}`,
       subtitle: `${exp.period} · ${exp.location}`,
-      keywords: `${exp.role} ${exp.company} ${exp.tags.join(" ")} experience work history`,
+      keywords: `${exp.role} ${exp.company} ${tags.join(" ")} experience work history`,
       icon: "/images/terminal.png",
       meta: exp.period,
       preview: {
         heading: exp.role,
         badge: exp.company,
-        description: exp.highlights[0],
-        tags: exp.tags,
+        description: highlights[0] || exp.description || "",
+        tags,
       },
       action: () =>
         store.openWindow("terminal", null, {
@@ -96,20 +108,22 @@ export function buildSpotlightIndex(store) {
   });
 
   // 4. Education
-  EDUCATION_ITEMS.forEach((edu) => {
+  res.education.forEach((edu) => {
+    const period = edu.period || [edu.startYear, edu.endYear].filter(Boolean).join(" – ");
+    const focus = edu.fieldOfStudy || edu.focus || edu.description || "";
     items.push({
       id: edu.id,
       category: "Education",
       title: edu.degree,
-      subtitle: `${edu.institution} · ${edu.period}`,
-      keywords: `${edu.degree} ${edu.institution} ${edu.focus} education degree university`,
+      subtitle: `${edu.institution} · ${period}`,
+      keywords: `${edu.degree} ${edu.institution} ${focus} education degree university`,
       icon: "/images/finder.png",
-      meta: edu.period,
+      meta: period,
       preview: {
         heading: edu.degree,
         badge: edu.institution,
-        description: edu.focus,
-        tags: [edu.location, edu.period],
+        description: focus,
+        tags: [edu.location || "", period].filter(Boolean),
       },
       action: () =>
         store.openWindow("terminal", null, {
@@ -124,16 +138,16 @@ export function buildSpotlightIndex(store) {
     {
       id: "section-about",
       category: "About Me",
-      title: `About ${OWNER_PROFILE.name}`,
-      subtitle: OWNER_PROFILE.role,
-      keywords: `${OWNER_PROFILE.name} about me bio ludhiana full stack app developer blockchain`,
+      title: `About ${res.owner.name}`,
+      subtitle: res.owner.role,
+      keywords: `${res.owner.name} about me bio ${res.owner.location} full stack app developer blockchain`,
       icon: "/images/finder.png",
-      meta: OWNER_PROFILE.location,
+      meta: res.owner.location,
       preview: {
-        heading: OWNER_PROFILE.name,
+        heading: res.owner.name,
         badge: "Developer Bio",
-        description: `${OWNER_PROFILE.role} based in ${OWNER_PROFILE.location}.`,
-        tags: OWNER_PROFILE.roles,
+        description: `${res.owner.role} based in ${res.owner.location}.`,
+        tags: res.owner.roles,
       },
       action: () =>
         store.openWindow("finder", null, {
@@ -145,16 +159,16 @@ export function buildSpotlightIndex(store) {
     {
       id: "section-resume",
       category: "Resume",
-      title: "Sourav_Dubey_Resume.pdf",
+      title: res.resume.downloadFilename,
       subtitle: "Curriculum Vitae & PDF Download",
       keywords: "resume cv pdf experience education download",
       icon: "/images/pdf.png",
       meta: "PDF",
       preview: {
-        heading: "Resume — Sourav Dubey",
+        heading: res.resume.title,
         badge: "Document",
         description: "Interactive resume preview and downloadable PDF.",
-        tags: ["Full Stack", "React Native", "Blockchain"],
+        tags: res.owner.roles,
       },
       action: () => store.openWindow("resume"),
     },
@@ -162,15 +176,15 @@ export function buildSpotlightIndex(store) {
       id: "section-contact",
       category: "Contact",
       title: "Contact & Social Profiles",
-      subtitle: `${OWNER_PROFILE.email} · GitHub · LinkedIn`,
+      subtitle: `${res.owner.email ? `${res.owner.email} · ` : ""}GitHub · LinkedIn`,
       keywords: "contact email github linkedin twitter hire reach out",
       icon: "/images/contact.png",
       meta: "App",
       preview: {
         heading: "Get in Touch",
         badge: "Contacts",
-        description: OWNER_PROFILE.availability,
-        tags: socials.map((s) => s.text),
+        description: res.owner.availability,
+        tags: liveSocials.map((s) => s.text),
       },
       action: () => store.openWindow("contact"),
     },
@@ -178,10 +192,10 @@ export function buildSpotlightIndex(store) {
       id: "section-articles",
       category: "Articles",
       title: "Engineering Articles (Safari)",
-      subtitle: blogPosts[0].title,
+      subtitle: res.articles[0]?.title || "Engineering Notes",
       keywords: "safari articles blog jikeleza react native solidity gsap",
       icon: "/images/safari.png",
-      meta: `${blogPosts.length} posts`,
+      meta: `${res.articles.length} posts`,
       preview: {
         heading: "Engineering Blog",
         badge: "Safari",
@@ -423,15 +437,15 @@ export function buildSpotlightIndex(store) {
       id: "system-about",
       category: "System",
       title: "About This Mac",
-      subtitle: `${OWNER_PROFILE.name} · ${OWNER_PROFILE.portfolioVersion}`,
-      keywords: "about this mac system specs sourav os version",
+      subtitle: `${res.owner.name} · ${cms?.profile?.systemIdentity?.portfolioVersion || OWNER_PROFILE.portfolioVersion}`,
+      keywords: `about this mac system specs ${res.owner.name} os version`,
       icon: "/images/finder.png",
       meta: "System",
       preview: {
-        heading: OWNER_PROFILE.osName,
+        heading: cms?.profile?.systemIdentity?.osName || OWNER_PROFILE.osName,
         badge: "System Info",
-        description: OWNER_PROFILE.role,
-        tags: [OWNER_PROFILE.location, OWNER_PROFILE.portfolioVersion],
+        description: res.owner.role,
+        tags: [res.owner.location, cms?.profile?.systemIdentity?.portfolioVersion || OWNER_PROFILE.portfolioVersion],
       },
       action: () => store.openWindow("aboutThisMac"),
     }

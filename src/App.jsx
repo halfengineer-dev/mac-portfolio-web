@@ -1,12 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import gsap from "gsap";
 import { useDesktopStore } from "./store/desktopStore";
-import { WALLPAPER_CATALOG } from "./applications/settings/config/settingsConfig";
+import { useCmsStore } from "./store/cmsStore";
+import { useMusicStore } from "./applications/music/store/musicStore";
+import { useSafariStore } from "./applications/safari/store/safariStore";
 import { useSystemTheme } from "./hooks/useSystemTheme";
+import { useDynamicWallpaper } from "./hooks/useDynamicWallpaper";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAmbientAudio } from "./hooks/useAmbientAudio";
 import { useCalendarReminders } from "./applications/calendar/hooks/useCalendarReminders";
 import { playDesktopEntranceAnimation } from "./startup/animations/desktopRevealTimeline";
+import DynamicWallpaperLayer from "./components/Desktop/DynamicWallpaperLayer";
 
 import MenuBar from "./components/system/MenuBar/MenuBar";
 import NotificationCenter from "./components/system/NotificationCenter/NotificationCenter";
@@ -69,33 +73,51 @@ export default function App() {
   const nightShiftWarmth = useDesktopStore((s) => s.nightShiftWarmth);
   const trueTone = useDesktopStore((s) => s.trueTone);
   const uiScale = useDesktopStore((s) => s.uiScale);
-  const selectedWallpaper = useDesktopStore((s) => s.selectedWallpaper);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
   const wallpaperFit = useDesktopStore((s) => s.wallpaperFit);
   const wallpaperBgColor = useDesktopStore((s) => s.wallpaperBgColor);
   const setIsFullScreen = useDesktopStore((s) => s.setIsFullScreen);
-  const [failedWallpaperSrc, setFailedWallpaperSrc] = useState(null);
+  const applyCmsDefaults = useDesktopStore((s) => s.applyCmsDefaults);
+  const loadPortfolioContent = useCmsStore((s) => s.loadPortfolioContent);
+  const isPreviewMode = useCmsStore((s) => s.isPreviewMode);
 
-  const activeWallpaper = useMemo(
-    () => WALLPAPER_CATALOG.find((w) => w.id === selectedWallpaper) || WALLPAPER_CATALOG[0],
-    [selectedWallpaper]
-  );
+  const { activeWallpaper, scene: activeWallpaperScene, src: activeWallpaperSrc } =
+    useDynamicWallpaper();
 
-  // Preload image wallpaper to cleanly detect load failure and fall back gracefully
+  // Hydrate portfolio CMS content and subscribe to live publish invalidation events
   useEffect(() => {
-    if (activeWallpaper.type !== "image" || !activeWallpaper.src) return undefined;
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
-      if (!cancelled) setFailedWallpaperSrc(null);
+    let active = true;
+    const hydrate = async (force = false) => {
+      const payload = await loadPortfolioContent({ force });
+      if (active && payload) {
+        applyCmsDefaults(payload);
+        useSafariStore.getState().syncCmsLinks(payload.safariLinks, payload.projects);
+        if (force) {
+          useMusicStore.getState().loadLibrary({ force: true });
+        }
+      }
     };
-    img.onerror = () => {
-      if (!cancelled) setFailedWallpaperSrc(activeWallpaper.src);
+    hydrate(false);
+
+    let bc = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      bc = new BroadcastChannel("sd_cms_publish");
+      bc.onmessage = () => {
+        hydrate(true);
+      };
+    }
+    const onStorage = (e) => {
+      if (e.key === "sd_cms_published_version") {
+        hydrate(true);
+      }
     };
-    img.src = activeWallpaper.src;
+    window.addEventListener("storage", onStorage);
     return () => {
-      cancelled = true;
+      active = false;
+      bc?.close();
+      window.removeEventListener("storage", onStorage);
     };
-  }, [activeWallpaper]);
+  }, [loadPortfolioContent, applyCmsDefaults]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -114,77 +136,7 @@ export default function App() {
     return () => ctx.revert();
   }, [startupPhase]);
 
-  const effectiveBrightness =
-    resolvedTheme === "dark"
-      ? (wallpaperBrightness / 100) * 0.72
-      : wallpaperBrightness / 100;
-
   const desktopInteractive = startupPhase === "complete";
-
-  const wallpaperStyle = useMemo(() => {
-    const baseFilter = [
-      `brightness(${effectiveBrightness})`,
-      trueTone ? "sepia(0.08) saturate(0.96)" : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    if (activeWallpaper.type === "solid") {
-      return {
-        backgroundColor: activeWallpaper.color,
-        filter: baseFilter,
-      };
-    }
-
-    if (activeWallpaper.type === "dynamic") {
-      return {
-        backgroundColor: wallpaperBgColor || "#0b1020",
-        backgroundImage:
-          resolvedTheme === "dark"
-            ? activeWallpaper.darkGradient
-            : activeWallpaper.lightGradient,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        filter: baseFilter,
-      };
-    }
-
-    const imageFailed = failedWallpaperSrc === activeWallpaper.src;
-    if (imageFailed) {
-      return {
-        backgroundColor: wallpaperBgColor || "#0b1020",
-        backgroundImage:
-          "linear-gradient(145deg, #1b2a4a 0%, #3d2c56 52%, #7c3f4c 100%)",
-        filter: baseFilter,
-      };
-    }
-
-    const encodedSrc = encodeURI(activeWallpaper.src);
-    const sizeMap = {
-      fill: "cover",
-      fit: "contain",
-      stretch: "100% 100%",
-      center: "auto",
-    };
-
-    return {
-      backgroundColor: wallpaperBgColor || "#0b1020",
-      backgroundImage: `url('${encodedSrc}')`,
-      backgroundSize: sizeMap[wallpaperFit] || "cover",
-      backgroundPosition: "center",
-      backgroundRepeat: "no-repeat",
-      filter: baseFilter,
-    };
-  }, [
-    activeWallpaper,
-    effectiveBrightness,
-    failedWallpaperSrc,
-    resolvedTheme,
-    trueTone,
-    wallpaperBgColor,
-    wallpaperFit,
-  ]);
-
   const nightShiftAlpha = Math.max(0.05, Math.min(0.32, (nightShiftWarmth || 45) / 280));
 
   return (
@@ -203,20 +155,17 @@ export default function App() {
           desktopInteractive ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
-        {/* Simulated Desktop Wallpaper Layer (affected by Wallpaper, Fit, Brightness & Dark Mode) */}
-        <div
-          data-desktop-wallpaper
-          aria-hidden="true"
-          className="os-theme-transition absolute inset-0"
-          style={wallpaperStyle}
-        />
-
-        {/* Subtle Dark Mode Ambient Scrim */}
-        <div
-          aria-hidden="true"
-          className={`os-theme-transition pointer-events-none absolute inset-0 ${
-            resolvedTheme === "dark" ? "bg-black/25" : "bg-transparent"
-          }`}
+        {/* Dynamic Desktop Wallpaper Layer (time-of-day HEIC sequences, custom photos, gradients & solids) */}
+        <DynamicWallpaperLayer
+          activeWallpaper={activeWallpaper}
+          scene={activeWallpaperScene}
+          src={activeWallpaperSrc}
+          wallpaperFit={wallpaperFit}
+          wallpaperBgColor={wallpaperBgColor}
+          resolvedTheme={resolvedTheme}
+          wallpaperBrightness={wallpaperBrightness}
+          trueTone={trueTone}
+          reduceMotion={reduceMotion}
         />
 
         {/* Top macOS System Menu Bar */}
@@ -276,6 +225,19 @@ export default function App() {
 
         {/* Sleep / Restart / Shut Down / Lock Screen Overlays */}
         <PowerOverlays />
+
+        {/* Draft Preview Mode Indicator */}
+        {isPreviewMode && (
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[9850] px-3.5 py-1.5 rounded-full bg-amber-500/90 text-black text-[11.5px] font-semibold shadow-xl flex items-center gap-2.5 backdrop-blur-md">
+            <span>CMS Draft Preview Mode</span>
+            <a
+              href="/"
+              className="px-2 py-0.5 rounded-full bg-black/15 hover:bg-black/25 text-[10.5px] font-bold"
+            >
+              Exit Preview
+            </a>
+          </div>
+        )}
       </main>
 
       {/* Four-Stage Cinematic Boot & Multilingual Welcome Screen */}

@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useDesktopStore } from "../../store/desktopStore";
+import { useCmsStore } from "../../store/cmsStore";
 import { prefersReducedMotion } from "../../animations/motionPrefs";
 import { ArtworkCover } from "../../applications/music/components/ArtworkCover";
 import MusicAppIcon from "../../applications/music/components/MusicAppIcon";
@@ -280,13 +281,27 @@ export function DesktopWeatherWidget({ onContextMenu, onDragStart, wasRecentlyDr
     refreshWidgetLocation();
   }, [selectedLocationId, refreshWidgetLocation]);
 
+  const weatherWidgetCfg = useCmsStore((s) => s.data.desktopConfig?.widgets?.weather);
+  const effectiveFallbackLocation = useMemo(
+    () =>
+      weatherWidgetCfg?.city
+        ? {
+            ...FALLBACK_LOCATION,
+            name: weatherWidgetCfg.city,
+            latitude: weatherWidgetCfg.latitude ?? FALLBACK_LOCATION.latitude,
+            longitude: weatherWidgetCfg.longitude ?? FALLBACK_LOCATION.longitude,
+          }
+        : FALLBACK_LOCATION,
+    [weatherWidgetCfg]
+  );
+
   const activeLocation =
     [currentLocation, ...savedLocations, previewLocation]
       .filter(Boolean)
       .find((l) => l.id === selectedLocationId) ||
     currentLocation ||
     savedLocations[0] ||
-    FALLBACK_LOCATION;
+    effectiveFallbackLocation;
 
   const weather = weatherByLocationId[activeLocation.id] || null;
   const cur = weather?.current;
@@ -468,15 +483,20 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
     });
   }, [engine, vfs]);
 
+  const terminalWidgetCfg = useCmsStore((s) => s.data.desktopConfig?.terminal);
+  const widgetPromptPrefix = `${terminalWidgetCfg?.promptUsername || "sourav"}@${terminalWidgetCfg?.promptHost || "macbook"}`;
+  const welcomeOutput = terminalWidgetCfg?.welcomeOutput || "Welcome to my portfolio!";
+  const welcomeSubtext = terminalWidgetCfg?.welcomeSubtext || "Explore. Learn. Connect.";
+
   const [input, setInput] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [displayDir, setDisplayDir] = useState("~");
   const [completions, setCompletions] = useState([]);
   const [lines, setLines] = useState(() => [
-    line([span("sourav@macbook ~ % ", "prompt"), span("welcome")]),
-    line([span("Welcome to my portfolio!", "success")]),
-    line([span("Explore. Learn. Connect.")]),
+    line([span(`${widgetPromptPrefix} ~ % `, "prompt"), span("welcome")]),
+    line([span(welcomeOutput, "success")]),
+    line([span(welcomeSubtext)]),
   ]);
 
   const widgetRef = useRef(null);
@@ -517,7 +537,7 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
     async (rawInput) => {
       const trimmed = String(rawInput || "").trim();
       const promptEcho = line([
-        span("sourav@macbook ", "prompt"),
+        span(`${widgetPromptPrefix} `, "prompt"),
         span(`${engine.getDisplayDir()} `, "dir"),
         span("% ", "prompt"),
         span(trimmed),
@@ -561,7 +581,7 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
         setLines((prev) => [...prev.slice(-80), ...res.lines]);
       }
     },
-    [engine, expandToTerminalWindow]
+    [engine, expandToTerminalWindow, widgetPromptPrefix]
   );
 
   const handleSubmit = (e) => {
@@ -754,7 +774,7 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
 
           <form onSubmit={handleSubmit} className="flex items-center gap-1.5 pt-0.5">
             <span className="text-[#4ade80] shrink-0 select-none">
-              sourav@macbook <span className="text-[#60a5fa]">{displayDir}</span> %
+              {widgetPromptPrefix} <span className="text-[#60a5fa]">{displayDir}</span> %
             </span>
             <input
               ref={inputRef}

@@ -12,19 +12,32 @@ import {
 } from "lucide-react";
 import { socials } from "../../../constants/index.js";
 import { useDesktopStore } from "../../../store/desktopStore.js";
-import { getProjectById, portfolioResources } from "../config/portfolioResources.js";
+import { useCmsStore } from "../../../store/cmsStore";
+import { getDynamicPortfolioResources, getProjectById } from "../config/portfolioResources.js";
 import { useSafariStore } from "../store/safariStore.js";
 
 export default function SafariPortfolioPages({ tab }) {
   const navigate = useSafariStore((s) => s.navigate);
   const startDownload = useSafariStore((s) => s.startDownload);
   const showToast = useDesktopStore((s) => s.showToast);
+  const cmsData = useCmsStore((s) => s.data);
+  const liveResources = getDynamicPortfolioResources(cmsData);
+  const liveSocials =
+    cmsData?.socialLinks?.length > 0
+      ? cmsData.socialLinks.map((s) => ({
+          id: s.id,
+          text: s.label || s.text || s.platform,
+          link: s.url || s.link,
+          icon: s.icon,
+          bg: s.bg,
+        }))
+      : socials;
 
   const raw = (tab.url || "").replace(/^portfolio:\/\//i, "");
   const [section, subId] = raw.split("/").filter(Boolean);
 
   if (section === "projects" && subId) {
-    const project = getProjectById(subId);
+    const project = getProjectById(subId, cmsData);
     if (!project) {
       return (
         <div className="flex-1 p-8 text-center space-y-3 overflow-y-auto os-scroll">
@@ -162,7 +175,7 @@ export default function SafariPortfolioPages({ tab }) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {portfolioResources.projects.map((proj) => (
+            {liveResources.projects.map((proj) => (
               <div
                 key={proj.id}
                 className="rounded-[16px] border border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.03] overflow-hidden flex flex-col"
@@ -233,7 +246,7 @@ export default function SafariPortfolioPages({ tab }) {
   }
 
   if (section === "contact") {
-    const owner = portfolioResources.owner;
+    const owner = liveResources.owner;
     return (
       <div className="flex-1 overflow-y-auto os-scroll bg-[var(--surface-primary)] p-5 sm:p-8">
         <div className="max-w-2xl mx-auto space-y-6">
@@ -244,25 +257,27 @@ export default function SafariPortfolioPages({ tab }) {
             </p>
           </div>
 
-          <div className="p-4 rounded-[14px] border border-[var(--os-separator)] bg-black/[0.025] dark:bg-white/[0.04] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Mail className="w-4 h-4 text-[#0a84ff] shrink-0" />
-              <span className="text-[13.5px] font-medium truncate">{owner.email}</span>
+          {owner.email && (
+            <div className="p-4 rounded-[14px] border border-[var(--os-separator)] bg-black/[0.025] dark:bg-white/[0.04] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Mail className="w-4 h-4 text-[#0a84ff] shrink-0" />
+                <span className="text-[13.5px] font-medium truncate">{owner.email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(owner.email).catch(() => {});
+                  showToast("Email Copied", owner.email);
+                }}
+                className="px-3 py-1.5 rounded-[8px] bg-[#0a84ff] text-white text-[12px] font-medium flex items-center gap-1.5 shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(owner.email).catch(() => {});
-                showToast("Email Copied", owner.email);
-              }}
-              className="px-3 py-1.5 rounded-[8px] bg-[#0a84ff] text-white text-[12px] font-medium flex items-center gap-1.5 shrink-0"
-            >
-              <Copy className="w-3.5 h-3.5" /> Copy
-            </button>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {socials.map((s) => (
+            {liveSocials.map((s) => (
               <div
                 key={s.id}
                 style={{ backgroundColor: s.bg }}
@@ -310,7 +325,7 @@ export default function SafariPortfolioPages({ tab }) {
           </div>
 
           <div className="space-y-4">
-            {portfolioResources.articles.map((post) => (
+            {liveResources.articles.map((post) => (
               <article
                 key={post.id}
                 className="flex flex-col sm:flex-row gap-4 p-4 rounded-[14px] border border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.03]"
@@ -353,14 +368,14 @@ export default function SafariPortfolioPages({ tab }) {
   }
 
   // Default: portfolio://about
-  const owner = portfolioResources.owner;
+  const owner = liveResources.owner;
   return (
     <div className="flex-1 overflow-y-auto os-scroll bg-[var(--surface-primary)] p-5 sm:p-8">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--os-separator)] pb-5">
           <div className="flex items-center gap-4">
             <img
-              src="/images/adrian.jpg"
+              src={owner.avatar || "/images/adrian.jpg"}
               alt={owner.name}
               className="w-16 h-16 rounded-full object-cover border border-[var(--os-separator)] shrink-0"
             />
@@ -385,8 +400,8 @@ export default function SafariPortfolioPages({ tab }) {
               type="button"
               onClick={() =>
                 startDownload(
-                  portfolioResources.resume.url,
-                  portfolioResources.resume.downloadFilename
+                  liveResources.resume.url,
+                  liveResources.resume.downloadFilename
                 )
               }
               className="px-3 py-2 rounded-[10px] bg-black/7 dark:bg-white/10 text-[12px] font-medium"
@@ -404,10 +419,10 @@ export default function SafariPortfolioPages({ tab }) {
           >
             <div className="flex items-center gap-2 font-semibold text-[13px]">
               <FolderGit2 className="w-4 h-4 text-[#0a84ff]" />
-              <span>{portfolioResources.projects.length} Projects</span>
+              <span>{liveResources.projects.length} Projects</span>
             </div>
             <p className="text-[11.5px] opacity-70 mt-1">
-              Jikeleza, Faceonn, Ek Pehal, MyAstaLife, Swairaj & ChainVault.
+              {liveResources.projects.slice(0, 5).map((p) => p.title).join(", ")}.
             </p>
           </button>
 
@@ -437,7 +452,7 @@ export default function SafariPortfolioPages({ tab }) {
         <div className="space-y-3">
           <h2 className="text-[14px] font-bold">Experience</h2>
           <div className="space-y-3">
-            {portfolioResources.experience.map((exp) => (
+            {liveResources.experience.map((exp) => (
               <div
                 key={exp.id}
                 className="p-4 rounded-[13px] border border-[var(--os-separator)] bg-black/[0.015] dark:bg-white/[0.025]"
@@ -461,7 +476,7 @@ export default function SafariPortfolioPages({ tab }) {
         <div className="space-y-2.5">
           <h2 className="text-[14px] font-bold">Core Tech Stack</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {portfolioResources.techStack.map((group) => (
+            {liveResources.techStack.map((group) => (
               <div
                 key={group.category}
                 className="p-3 rounded-[12px] border border-[var(--os-separator)]"

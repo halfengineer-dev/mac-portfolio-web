@@ -9,6 +9,9 @@ import {
   safeWriteSettingsSnapshot,
   SETTINGS_STORAGE_KEY,
 } from "../applications/settings/store/settingsPersistence";
+import { WALLPAPER_CATALOG } from "../applications/settings/config/settingsConfig";
+import { fetchWallpaperLibrary, mergeWallpaperCatalog } from "../services/wallpaperLibrary";
+import { VALID_WALLPAPER_MODES } from "../utils/dynamicWallpaper";
 
 const STORAGE_KEYS = {
   appearance: "sd_os_appearance_mode",
@@ -26,6 +29,7 @@ const STORAGE_KEYS = {
   desktopWidgets: "sd_os_desktop_widgets_v2",
   desktopIcons: "sd_os_desktop_icons_v2",
   desktopHeroVisible: "sd_os_desktop_hero_v2",
+  visitorOverrides: "sd_os_visitor_overrides_v1",
 };
 
 const safeReadStorage = (key, fallback) => {
@@ -45,6 +49,18 @@ const safeWriteStorage = (key, value) => {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota or private-mode errors
+  }
+};
+
+const getVisitorOverrides = () => {
+  const val = safeReadStorage(STORAGE_KEYS.visitorOverrides, {});
+  return val && typeof val === "object" && !Array.isArray(val) ? val : {};
+};
+
+const markVisitorOverride = (field) => {
+  const cur = getVisitorOverrides();
+  if (!cur[field]) {
+    safeWriteStorage(STORAGE_KEYS.visitorOverrides, { ...cur, [field]: true });
   }
 };
 
@@ -237,7 +253,11 @@ export const useDesktopStore = create((set, get) => ({
   keyboardNavigation: initialSettings.accessibility.keyboardNavigation,
   focusIndicators: initialSettings.accessibility.focusIndicators,
 
+  wallpaperCatalog: WALLPAPER_CATALOG,
+  wallpaperLibraryLoaded: false,
   selectedWallpaper: initialSettings.wallpaper.selectedWallpaper,
+  wallpaperMode: initialSettings.wallpaper.mode,
+  manualWallpaperSceneId: initialSettings.wallpaper.manualSceneId,
   wallpaperFit: initialSettings.wallpaper.fit,
   wallpaperBgColor: initialSettings.wallpaper.bgColor,
 
@@ -817,12 +837,14 @@ export const useDesktopStore = create((set, get) => ({
   // Desktop Widget & Icon Management (Removable / Clear Whole Desktop)
   // ---------------------------------------------------------------------------
   setDesktopWidgetVisible: (widgetId, visible) => {
+    markVisitorOverride("desktopWidgets");
     const next = { ...get().desktopWidgets, [widgetId]: Boolean(visible) };
     safeWriteStorage(STORAGE_KEYS.desktopWidgets, next);
     set({ desktopWidgets: next });
   },
 
   removeDesktopWidget: (widgetId) => {
+    markVisitorOverride("desktopWidgets");
     const next = { ...get().desktopWidgets, [widgetId]: false };
     safeWriteStorage(STORAGE_KEYS.desktopWidgets, next);
     set({ desktopWidgets: next });
@@ -830,12 +852,14 @@ export const useDesktopStore = create((set, get) => ({
   },
 
   setDesktopIconVisible: (iconId, visible) => {
+    markVisitorOverride("desktopIcons");
     const next = { ...get().desktopIcons, [iconId]: Boolean(visible) };
     safeWriteStorage(STORAGE_KEYS.desktopIcons, next);
     set({ desktopIcons: next });
   },
 
   removeDesktopIcon: (iconId) => {
+    markVisitorOverride("desktopIcons");
     const next = { ...get().desktopIcons, [iconId]: false };
     safeWriteStorage(STORAGE_KEYS.desktopIcons, next);
     set({ desktopIcons: next });
@@ -843,6 +867,7 @@ export const useDesktopStore = create((set, get) => ({
   },
 
   setDesktopHeroVisible: (visible) => {
+    markVisitorOverride("desktopHeroVisible");
     const val = Boolean(visible);
     safeWriteStorage(STORAGE_KEYS.desktopHeroVisible, val);
     set({ desktopHeroVisible: val });
@@ -900,6 +925,7 @@ export const useDesktopStore = create((set, get) => ({
   // Theme, Appearance, Accessibility, Wallpaper, Dock & Display Actions
   // ---------------------------------------------------------------------------
   setAppearanceMode: (mode) => {
+    markVisitorOverride("appearanceMode");
     safeWriteStorage(STORAGE_KEYS.appearance, mode);
     set({
       appearanceMode: mode,
@@ -909,13 +935,26 @@ export const useDesktopStore = create((set, get) => ({
   },
 
   syncSystemTheme: () => {
-    const { appearanceMode } = get();
-    if (appearanceMode === "auto") {
-      set({ resolvedTheme: resolveThemeFromMode("auto") });
+    const { appearanceMode, selectedWallpaper, wallpaperCatalog, wallpaperMode } = get();
+    if (appearanceMode !== "auto") return;
+    const active = wallpaperCatalog.find((w) => w.id === selectedWallpaper);
+    if (active?.type === "dynamic-heic" && wallpaperMode === "dynamic") {
+      return;
+    }
+    set({ resolvedTheme: resolveThemeFromMode("auto") });
+  },
+
+  syncAutoThemeFromScene: (sceneAppearance) => {
+    const { appearanceMode, resolvedTheme } = get();
+    if (appearanceMode !== "auto") return;
+    if (sceneAppearance !== "light" && sceneAppearance !== "dark") return;
+    if (resolvedTheme !== sceneAppearance) {
+      set({ resolvedTheme: sceneAppearance });
     }
   },
 
   toggleDarkMode: () => {
+    markVisitorOverride("appearanceMode");
     const { resolvedTheme } = get();
     const nextMode = resolvedTheme === "dark" ? "light" : "dark";
     safeWriteStorage(STORAGE_KEYS.appearance, nextMode);
@@ -927,6 +966,7 @@ export const useDesktopStore = create((set, get) => ({
   },
 
   setAccentColor: (accentColor) => {
+    markVisitorOverride("accentColor");
     set({ accentColor });
     persistSettings(get);
   },
@@ -981,8 +1021,50 @@ export const useDesktopStore = create((set, get) => ({
     persistSettings(get);
   },
 
+  loadWallpaperLibrary: async () => {
+    try {
+      const discovered = await fetchWallpaperLibrary();
+      set((state) => ({
+        wallpaperCatalog: mergeWallpaperCatalog(state.wallpaperCatalog || WALLPAPER_CATALOG, discovered),
+        wallpaperLibraryLoaded: true,
+      }));
+    } catch {
+      set({ wallpaperLibraryLoaded: true });
+    }
+  },
+
   setSelectedWallpaper: (selectedWallpaper) => {
-    set({ selectedWallpaper });
+    markVisitorOverride("selectedWallpaper");
+    const { wallpaperCatalog, wallpaperMode } = get();
+    const target = wallpaperCatalog.find((w) => w.id === selectedWallpaper);
+    const nextMode =
+      target?.type === "dynamic-heic" && wallpaperMode === "manual"
+        ? "dynamic"
+        : wallpaperMode;
+    set({
+      selectedWallpaper,
+      wallpaperMode: nextMode,
+      manualWallpaperSceneId: null,
+    });
+    persistSettings(get);
+  },
+
+  setWallpaperMode: (mode) => {
+    markVisitorOverride("wallpaperMode");
+    const nextMode = VALID_WALLPAPER_MODES.includes(mode) ? mode : "dynamic";
+    set((state) => ({
+      wallpaperMode: nextMode,
+      manualWallpaperSceneId: nextMode === "manual" ? state.manualWallpaperSceneId : null,
+    }));
+    persistSettings(get);
+  },
+
+  setManualWallpaperScene: (sceneId) => {
+    markVisitorOverride("wallpaperMode");
+    set({
+      wallpaperMode: "manual",
+      manualWallpaperSceneId: sceneId || null,
+    });
     persistSettings(get);
   },
 
@@ -1044,13 +1126,99 @@ export const useDesktopStore = create((set, get) => ({
   },
 
   setDockOrder: (order) => {
+    markVisitorOverride("dockOrder");
     set({ dockOrder: normalizeDockOrder(order) });
     persistSettings(get);
   },
 
   resetDockOrder: () => {
+    const ov = getVisitorOverrides();
+    delete ov.dockOrder;
+    safeWriteStorage(STORAGE_KEYS.visitorOverrides, ov);
     set({ dockOrder: [...DEFAULT_DOCK_ORDER] });
     persistSettings(get);
+  },
+
+  applyCmsDefaults: (cmsData) => {
+    if (!cmsData || typeof cmsData !== "object") return;
+    const overrides = getVisitorOverrides();
+    const updates = {};
+
+    if (Array.isArray(cmsData.wallpapers) && cmsData.wallpapers.length > 0) {
+      updates.wallpaperCatalog = mergeWallpaperCatalog(WALLPAPER_CATALOG, cmsData.wallpapers);
+      updates.wallpaperLibraryLoaded = true;
+    }
+
+    const app = cmsData.appearance || {};
+    const dsk = cmsData.desktopConfig || {};
+
+    if (!overrides.selectedWallpaper && (cmsData.defaultWallpaperId || app.defaultWallpaperId)) {
+      updates.selectedWallpaper = cmsData.defaultWallpaperId || app.defaultWallpaperId;
+    }
+    if (!overrides.wallpaperMode && app.defaultWallpaperMode) {
+      updates.wallpaperMode = app.defaultWallpaperMode;
+    }
+    if (!overrides.appearanceMode && app.defaultAppearance) {
+      updates.appearanceMode = app.defaultAppearance;
+      updates.resolvedTheme = resolveThemeFromMode(app.defaultAppearance);
+    }
+    if (!overrides.accentColor && app.defaultAccentColor) {
+      updates.accentColor = app.defaultAccentColor;
+    }
+    if (!overrides.dockOrder && Array.isArray(cmsData.dock) && cmsData.dock.length > 0) {
+      const cmsOrder = [...cmsData.dock]
+        .sort((a, b) => (a.dockOrder ?? 0) - (b.dockOrder ?? 0))
+        .map((d) => d.id);
+      updates.dockOrder = normalizeDockOrder(cmsOrder);
+    }
+    if (typeof app.dockSize === "number") updates.dockSize = app.dockSize;
+    if (typeof app.dockMagnification === "boolean") updates.dockMagnification = app.dockMagnification;
+    if (typeof app.dockMagnificationSize === "number") updates.dockMagnificationSize = app.dockMagnificationSize;
+    if (app.dockPosition) updates.dockPosition = app.dockPosition;
+    if (typeof app.dockAutoHide === "boolean") updates.dockAutoHide = app.dockAutoHide;
+    if (typeof app.wallpaperTinting === "boolean") updates.wallpaperTinting = app.wallpaperTinting;
+    if (app.lockScreenMessage) updates.lockScreenMessage = app.lockScreenMessage;
+
+    if (!overrides.desktopWidgets && dsk.widgets) {
+      updates.desktopWidgets = {
+        clock: dsk.widgets.clock?.visible !== false,
+        weather: dsk.widgets.weather?.visible !== false,
+        terminal: dsk.widgets.terminal?.visible !== false,
+        music: dsk.widgets.music?.visible !== false,
+      };
+    }
+    if (!overrides.desktopIcons && Array.isArray(dsk.desktopIcons)) {
+      const iconVis = {};
+      for (const item of dsk.desktopIcons) {
+        iconVis[item.id] = item.visible !== false;
+      }
+      updates.desktopIcons = { ...DEFAULT_DESKTOP_ICONS, ...iconVis };
+    }
+    if (!overrides.desktopHeroVisible && typeof cmsData.profile?.hero?.visible === "boolean") {
+      updates.desktopHeroVisible = cmsData.profile.hero.visible;
+    }
+
+    if (dsk.menuBar) {
+      if (typeof dsk.menuBar.showClock === "boolean") updates.showClock = dsk.menuBar.showClock;
+      if (typeof dsk.menuBar.showBattery === "boolean") updates.showBatteryMenu = dsk.menuBar.showBattery;
+      if (typeof dsk.menuBar.showWifi === "boolean") updates.showWifiMenu = dsk.menuBar.showWifi;
+      if (typeof dsk.menuBar.showBluetooth === "boolean") updates.showBluetoothMenu = dsk.menuBar.showBluetooth;
+      if (dsk.menuBar.showFocus) updates.showFocusMenu = dsk.menuBar.showFocus;
+      if (typeof dsk.menuBar.showSpotlight === "boolean") updates.showSpotlightMenu = dsk.menuBar.showSpotlight;
+      if (typeof dsk.menuBar.showControlCenter === "boolean") updates.showControlCenterMenu = dsk.menuBar.showControlCenter;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      set(updates);
+    }
+  },
+
+  resetToPortfolioDefaults: (cmsData) => {
+    safeWriteStorage(STORAGE_KEYS.visitorOverrides, {});
+    if (cmsData) {
+      get().applyCmsDefaults(cmsData);
+      get().showToast("Portfolio Defaults Restored", "Using the current portfolio owner defaults.");
+    }
   },
 
   setWallpaperBrightness: (val) => {
@@ -1391,6 +1559,8 @@ export const useDesktopStore = create((set, get) => ({
       keyboardNavigation: d.accessibility.keyboardNavigation,
       focusIndicators: d.accessibility.focusIndicators,
       selectedWallpaper: d.wallpaper.selectedWallpaper,
+      wallpaperMode: d.wallpaper.mode,
+      manualWallpaperSceneId: d.wallpaper.manualSceneId,
       wallpaperFit: d.wallpaper.fit,
       wallpaperBgColor: d.wallpaper.bgColor,
       dockSize: d.dock.size,

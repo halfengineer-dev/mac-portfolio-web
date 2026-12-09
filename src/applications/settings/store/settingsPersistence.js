@@ -6,6 +6,7 @@ import {
   WALLPAPER_CATALOG,
 } from "../config/settingsConfig.js";
 import { DEFAULT_DOCK_ORDER, normalizeDockOrder } from "../../../constants/dockConfig.js";
+import { VALID_WALLPAPER_MODES } from "../../../utils/dynamicWallpaper.js";
 
 export const SETTINGS_STORAGE_KEY = "sd_os_system_settings_v1";
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -70,6 +71,8 @@ export const DEFAULT_SETTINGS_SNAPSHOT = {
   },
   wallpaper: {
     selectedWallpaper: "golden-sunset",
+    mode: "dynamic", // 'dynamic' | 'automatic' | 'light' | 'dark' | 'manual'
+    manualSceneId: null,
     fit: "fill", // 'fill' | 'fit' | 'stretch' | 'center'
     bgColor: WALLPAPER_BG_COLORS[0],
   },
@@ -166,6 +169,7 @@ const VALID_MODES = new Set(["light", "dark", "auto"]);
 const VALID_ACCENTS = new Set(ACCENT_COLORS.map((c) => c.id));
 const VALID_HIGHLIGHTS = new Set(HIGHLIGHT_COLORS.map((c) => c.id));
 const VALID_WALLPAPERS = new Set(WALLPAPER_CATALOG.map((w) => w.id));
+const VALID_WALLPAPER_MODE_SET = new Set(VALID_WALLPAPER_MODES);
 const VALID_FITS = new Set(["fill", "fit", "stretch", "center"]);
 const VALID_POSITIONS = new Set(["bottom", "left", "right"]);
 const VALID_TEXT_SIZES = new Set(["default", "large", "larger"]);
@@ -258,9 +262,19 @@ function sanitizeSnapshot(raw) {
       focusIndicators: asBool(src.accessibility?.focusIndicators, d.accessibility.focusIndicators),
     },
     wallpaper: {
-      selectedWallpaper: VALID_WALLPAPERS.has(src.wallpaper?.selectedWallpaper)
-        ? src.wallpaper.selectedWallpaper
-        : d.wallpaper.selectedWallpaper,
+      selectedWallpaper:
+        VALID_WALLPAPERS.has(src.wallpaper?.selectedWallpaper) ||
+        (typeof src.wallpaper?.selectedWallpaper === "string" &&
+          src.wallpaper.selectedWallpaper.startsWith("custom-"))
+          ? src.wallpaper.selectedWallpaper
+          : d.wallpaper.selectedWallpaper,
+      mode: VALID_WALLPAPER_MODE_SET.has(src.wallpaper?.mode)
+        ? src.wallpaper.mode
+        : d.wallpaper.mode,
+      manualSceneId:
+        typeof src.wallpaper?.manualSceneId === "string" && src.wallpaper.manualSceneId.trim()
+          ? src.wallpaper.manualSceneId.trim()
+          : null,
       fit: VALID_FITS.has(src.wallpaper?.fit) ? src.wallpaper.fit : d.wallpaper.fit,
       bgColor:
         typeof src.wallpaper?.bgColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(src.wallpaper.bgColor)
@@ -452,6 +466,8 @@ export function extractSettingsSnapshotFromStore(state) {
     },
     wallpaper: {
       selectedWallpaper: state.selectedWallpaper,
+      mode: state.wallpaperMode,
+      manualSceneId: state.manualWallpaperSceneId,
       fit: state.wallpaperFit,
       bgColor: state.wallpaperBgColor,
     },
