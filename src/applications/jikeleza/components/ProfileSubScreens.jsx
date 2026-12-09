@@ -148,10 +148,22 @@ function SubHeader({ title, onBack, rightSlot = null, dark = false }) {
 /* 1. Edit Profile                                                            */
 /* -------------------------------------------------------------------------- */
 export function EditProfileSubScreen({ store, onBack, dark }) {
-  const [firstName, setFirstName] = useState(store.userProfile?.firstName || "Sourav");
-  const [lastName, setLastName] = useState(store.userProfile?.lastName || "Dubey");
-  const [email, setEmail] = useState(store.userProfile?.email || "sourav@jikeleza.taxi");
-  const [mobile, setMobile] = useState(store.userProfile?.mobile || "+27 820000001");
+  const isDriver = store.role === "driver";
+  const activeProfile = isDriver ? store.driverProfile : store.userProfile;
+
+  const [firstName, setFirstName] = useState(
+    activeProfile?.firstName || (isDriver ? "GooglePlay" : "Sourav")
+  );
+  const [lastName, setLastName] = useState(
+    activeProfile?.lastName || (isDriver ? "Driver" : "Dubey")
+  );
+  const [email, setEmail] = useState(
+    activeProfile?.email ||
+      (isDriver ? "play-driver@jikeleza.taxi" : "sourav@jikeleza.taxi")
+  );
+  const [mobile, setMobile] = useState(
+    activeProfile?.mobile || (isDriver ? "+27820000002" : "+27 820000001")
+  );
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -159,12 +171,17 @@ export function EditProfileSubScreen({ store, onBack, dark }) {
       store.showNotice("First name is required");
       return;
     }
-    store.updateUserProfile({
+    const patch = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       email: email.trim(),
       mobile: mobile.trim(),
-    });
+    };
+    if (isDriver) {
+      store.updateDriverProfile(patch);
+    } else {
+      store.updateUserProfile(patch);
+    }
     onBack();
   };
 
@@ -177,7 +194,7 @@ export function EditProfileSubScreen({ store, onBack, dark }) {
             <User className="w-9 h-9 text-[#2F50C1]" />
           </div>
           <span className="text-[11.5px] text-[#64748B] mt-2">
-            Demo passenger profile
+            {isDriver ? "Demo driver profile" : "Demo passenger profile"}
           </span>
         </div>
 

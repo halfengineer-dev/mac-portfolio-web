@@ -123,9 +123,173 @@ export const useJikelezaPreviewStore = create((set, get) => ({
   // Driver Mode State
   driverOnline: false,
   driverOfferIndex: 0,
+  driverIncomingVisible: false,
   driverRidePhase: "idle", // 'idle' | 'to_pickup' | 'otp_verify' | 'on_trip' | 'summary'
-  driverEarningsToday: 1240,
-  driverTripsToday: 7,
+  driverEarningsToday: 0,
+  driverTripsToday: 0,
+  driverOnlineHoursToday: 0,
+  driverOnlineHoursWeek: 0,
+  driverAvailablePayout: 0,
+  driverRecentTrips: [],
+  driverProfile: {
+    firstName: "GooglePlay",
+    lastName: "Driver",
+    email: "play-driver@jikeleza.taxi",
+    mobile: "+27820000002",
+  },
+  driverVehicles: [
+    {
+      id: "veh-1",
+      vehicleType: "car",
+      brand: "Toyota",
+      model: "Tazz 1.3",
+      color: "Silver",
+      plateNumber: "GP 42 JK ZN",
+      verificationStatus: "verified",
+      isPrimary: true,
+      isActive: true,
+    },
+    {
+      id: "veh-2",
+      vehicleType: "bike",
+      brand: "Honda",
+      model: "CB125F Express",
+      color: "Red",
+      plateNumber: "GP 18 EX ZN",
+      verificationStatus: "verified",
+      isPrimary: false,
+      isActive: false,
+    },
+  ],
+  driverDocuments: [
+    {
+      id: "doc-license",
+      title: "Driving License",
+      type: "license",
+      status: "verified",
+      uploadDate: "15 Jan 2026",
+      expiryDate: "14 Jan 2030",
+      docNumber: "ZA-DL-8849201",
+    },
+    {
+      id: "doc-rc",
+      title: "Vehicle Registration (RC)",
+      type: "rc",
+      status: "verified",
+      uploadDate: "15 Jan 2026",
+      expiryDate: "28 Nov 2027",
+      docNumber: "GP-42-JKZN",
+    },
+    {
+      id: "doc-prdp",
+      title: "PrDP & ID Verification",
+      type: "aadhar",
+      status: "verified",
+      uploadDate: "16 Jan 2026",
+      expiryDate: "30 Jun 2028",
+      docNumber: "PRDP-90341",
+    },
+    {
+      id: "doc-insurance",
+      title: "Passenger Liability Cover",
+      type: "insurance",
+      status: "pending",
+      uploadDate: "02 Dec 2026",
+      expiryDate: "01 Dec 2027",
+      docNumber: "POL-441209",
+    },
+  ],
+  driverCommissionWallet: {
+    balance: 185,
+    totalRecharged: 300,
+    amountUsed: 115,
+    lastRechargeDate: "04 Dec 2026",
+    transactions: [
+      {
+        id: "cw-1",
+        amount: 100,
+        description: "Commission Wallet Top-Up",
+        referenceType: "topup",
+        createdAt: "04 Dec 2026 · 09:14",
+      },
+      {
+        id: "cw-2",
+        amount: -14.4,
+        description: "8% Platform Commission (Sandton)",
+        referenceType: "ride",
+        createdAt: "03 Dec 2026 · 17:42",
+      },
+      {
+        id: "cw-3",
+        amount: -12.8,
+        description: "8% Platform Commission (Midrand)",
+        referenceType: "ride",
+        createdAt: "02 Dec 2026 · 14:15",
+      },
+    ],
+  },
+  driverPayoutWallet: {
+    balance: 1480,
+    pendingAmount: 320,
+    lifetimeEarnings: 14820,
+    nextPayoutDate: "Mon, 14 Dec",
+    bankAccount: {
+      bankName: "Capitec Bank",
+      accountHolder: "GooglePlay Driver",
+      accountNumber: "1498204821",
+      branchCode: "470010",
+      verified: true,
+    },
+    transactions: [
+      {
+        id: "pw-1",
+        title: "Weekly Automated Payout",
+        status: "Settled",
+        amount: 1120,
+        date: "07 Dec 2026",
+      },
+      {
+        id: "pw-2",
+        title: "Digital Trip Fare Credits (9 rides)",
+        status: "Credited",
+        amount: 640,
+        date: "05 Dec 2026",
+      },
+      {
+        id: "pw-3",
+        title: "Surge Milestone Bonus",
+        status: "Credited",
+        amount: 180,
+        date: "03 Dec 2026",
+      },
+    ],
+  },
+  driverCoins: {
+    balance: 450,
+    transactions: [
+      {
+        id: "coin-1",
+        type: "coin_credit",
+        description: "Completed 15 Peak-Hour Trips",
+        amount: 200,
+        createdAt: "06 Dec 2026",
+      },
+      {
+        id: "coin-2",
+        type: "coin_credit",
+        description: "5-Star Passenger streak bonus",
+        amount: 150,
+        createdAt: "03 Dec 2026",
+      },
+      {
+        id: "coin-3",
+        type: "coin_debit",
+        description: "Redeemed Engen Fuel Voucher",
+        amount: -100,
+        createdAt: "29 Nov 2026",
+      },
+    ],
+  },
 
   showNotice: (msg) => {
     set({ toastNotice: msg });
@@ -627,25 +791,44 @@ export const useJikelezaPreviewStore = create((set, get) => ({
   },
 
   // Driver Actions
-  toggleDriverOnline: () => {
+  toggleDriverOnline: (explicitState) => {
     hapticsAdapter.trigger("medium");
-    set((s) => ({
-      driverOnline: !s.driverOnline,
-      driverRidePhase: "idle",
-      toastNotice: !s.driverOnline ? "You are now Online (Demo Dispatch)" : "You are Offline",
-    }));
+    set((s) => {
+      const nextOnline =
+        typeof explicitState === "boolean" ? explicitState : !s.driverOnline;
+      return {
+        driverOnline: nextOnline,
+        driverRidePhase: "idle",
+        driverIncomingVisible: false,
+        toastNotice: nextOnline
+          ? "You are now Online · Looking for nearby requests"
+          : "You are now Off-Duty",
+      };
+    });
   },
+
+  triggerDemoDriverOffer: () =>
+    set({
+      driverIncomingVisible: true,
+      toastNotice: "Incoming trip request nearby!",
+    }),
+
+  dismissDemoDriverOffer: () =>
+    set({
+      driverIncomingVisible: false,
+    }),
 
   acceptDriverOffer: () => {
     assertPreviewSafeAction("jikeleza", "accept_demo_driver_offer");
     hapticsAdapter.trigger("medium");
-    set({ driverRidePhase: "to_pickup" });
+    set({ driverRidePhase: "to_pickup", driverIncomingVisible: false });
   },
 
   declineDriverOffer: () => {
     set((s) => ({
       driverOfferIndex: (s.driverOfferIndex + 1) % INCOMING_DRIVER_OFFERS.length,
-      toastNotice: "Offer skipped — next demo request loaded",
+      driverIncomingVisible: false,
+      toastNotice: "Offer declined — scanning for next request",
     }));
   },
 
@@ -655,18 +838,174 @@ export const useJikelezaPreviewStore = create((set, get) => ({
     if (phase === "to_pickup") set({ driverRidePhase: "otp_verify" });
     else if (phase === "otp_verify") set({ driverRidePhase: "on_trip" });
     else if (phase === "on_trip") {
+      const now = new Date();
+      const completedDriverTrip = {
+        id: `drv-${Date.now().toString(36)}`,
+        date: "Today",
+        time: now.toTimeString().slice(0, 5),
+        pickup: offer.pickup,
+        dropoff: offer.dropoff,
+        fare: offer.fare,
+        netEarnings: offer.fare,
+        paymentMethod: "Cash",
+        passengerName: offer.passengerName,
+        distanceKm: offer.distanceKm,
+      };
       set((s) => ({
         driverRidePhase: "summary",
         driverEarningsToday: s.driverEarningsToday + offer.fare,
         driverTripsToday: s.driverTripsToday + 1,
+        driverOnlineHoursToday: Number((s.driverOnlineHoursToday + 0.4).toFixed(1)),
+        driverOnlineHoursWeek: Number((s.driverOnlineHoursWeek + 0.4).toFixed(1)),
+        driverAvailablePayout: s.driverAvailablePayout + offer.fare,
+        driverRecentTrips: [completedDriverTrip, ...s.driverRecentTrips],
+        notifications: [
+          {
+            id: `notif-drv-${Date.now().toString(36)}`,
+            title: "Trip Earnings Credited",
+            message: `+R${offer.fare} earned for trip to ${offer.dropoff}.`,
+            category: "Trips",
+            isRead: false,
+            createdAt: "Just now",
+          },
+          ...s.notifications,
+        ],
       }));
     } else if (phase === "summary") {
       set((s) => ({
         driverRidePhase: "idle",
+        driverIncomingVisible: false,
         driverOfferIndex: (s.driverOfferIndex + 1) % INCOMING_DRIVER_OFFERS.length,
       }));
     }
   },
+
+  updateDriverProfile: (patch) =>
+    set((s) => ({
+      driverProfile: { ...s.driverProfile, ...patch },
+      toastNotice: "Driver profile updated",
+    })),
+
+  addDriverVehicle: (vehicle) =>
+    set((s) => ({
+      driverVehicles: [
+        {
+          id: `veh-${Date.now().toString(36)}`,
+          verificationStatus: "verified",
+          isPrimary: false,
+          isActive: false,
+          ...vehicle,
+        },
+        ...s.driverVehicles,
+      ],
+      toastNotice: `${vehicle.brand} ${vehicle.model} added`,
+    })),
+
+  activateDriverVehicle: (id) =>
+    set((s) => ({
+      driverVehicles: s.driverVehicles.map((v) => ({
+        ...v,
+        isActive: v.id === id,
+        isPrimary: v.id === id,
+      })),
+      toastNotice: "Vehicle activated for duty",
+    })),
+
+  deleteDriverVehicle: (id) =>
+    set((s) => ({
+      driverVehicles: s.driverVehicles.filter((v) => v.id !== id),
+      toastNotice: "Vehicle removed",
+    })),
+
+  addDriverDocument: (doc) =>
+    set((s) => ({
+      driverDocuments: [
+        {
+          id: `doc-${Date.now().toString(36)}`,
+          status: "pending",
+          uploadDate: "Today",
+          ...doc,
+        },
+        ...s.driverDocuments,
+      ],
+      toastNotice: `${doc.title} uploaded for verification`,
+    })),
+
+  topUpCommissionWallet: (amount) =>
+    set((s) => ({
+      driverCommissionWallet: {
+        ...s.driverCommissionWallet,
+        balance: s.driverCommissionWallet.balance + amount,
+        totalRecharged: s.driverCommissionWallet.totalRecharged + amount,
+        lastRechargeDate: "Today",
+        transactions: [
+          {
+            id: `cw-${Date.now().toString(36)}`,
+            amount,
+            description: `R${amount} Commission Top-Up`,
+            referenceType: "topup",
+            createdAt: "Just now",
+          },
+          ...s.driverCommissionWallet.transactions,
+        ],
+      },
+      toastNotice: `Recharge Wallet topped up +R${amount}`,
+    })),
+
+  saveDriverBankAccount: (bank) =>
+    set((s) => ({
+      driverPayoutWallet: {
+        ...s.driverPayoutWallet,
+        bankAccount: { ...bank, verified: true },
+      },
+      toastNotice: `${bank.bankName} account saved`,
+    })),
+
+  withdrawDriverPayout: (amount) =>
+    set((s) => {
+      const amt = Math.min(amount, s.driverPayoutWallet.balance);
+      if (amt <= 0) return {};
+      return {
+        driverPayoutWallet: {
+          ...s.driverPayoutWallet,
+          balance: s.driverPayoutWallet.balance - amt,
+          transactions: [
+            {
+              id: `pw-${Date.now().toString(36)}`,
+              title: `Instant Payout to ${s.driverPayoutWallet.bankAccount?.bankName || "Bank"}`,
+              status: "Processing",
+              amount: amt,
+              date: "Just now",
+            },
+            ...s.driverPayoutWallet.transactions,
+          ],
+        },
+        toastNotice: `Withdrawal of R${amt} initiated`,
+      };
+    }),
+
+  redeemCoinsVoucher: (title, cost) =>
+    set((s) => {
+      if (s.driverCoins.balance < cost) {
+        return { toastNotice: `Need ${cost} Jikeleza Coins for this voucher` };
+      }
+      return {
+        driverCoins: {
+          balance: s.driverCoins.balance - cost,
+          transactions: [
+            {
+              id: `coin-${Date.now().toString(36)}`,
+              type: "coin_debit",
+              description: `Redeemed ${title}`,
+              amount: -cost,
+              createdAt: "Just now",
+            },
+            ...s.driverCoins.transactions,
+          ],
+        },
+        toastNotice: `Redeemed ${title}! Voucher code copied.`,
+      };
+    }),
 
   resetAll: () =>
     set({
@@ -699,9 +1038,14 @@ export const useJikelezaPreviewStore = create((set, get) => ({
       rideHistory: INITIAL_RIDE_HISTORY,
       notifications: [],
       driverOnline: false,
+      driverIncomingVisible: false,
       driverRidePhase: "idle",
-      driverEarningsToday: 1240,
-      driverTripsToday: 7,
+      driverEarningsToday: 0,
+      driverTripsToday: 0,
+      driverOnlineHoursToday: 0,
+      driverOnlineHoursWeek: 0,
+      driverAvailablePayout: 0,
+      driverRecentTrips: [],
       toastNotice: null,
     }),
 }));

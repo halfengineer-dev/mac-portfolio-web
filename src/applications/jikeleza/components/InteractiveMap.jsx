@@ -22,8 +22,11 @@ export default function InteractiveMap({
   ridePhase = "idle",
   isDriverMode = false,
   driverOnline = false,
+  showHotspots = true,
   showYouMarker = false,
   minimalOverlay = false,
+  hideControls = false,
+  recenterTrigger = 0,
   onInteractionChange,
   onDirectionsLoaded,
   onSelectLandmark,
@@ -381,6 +384,24 @@ export default function InteractiveMap({
     routeDirections,
   ]);
 
+  // Trigger programmatic recenter when parent bumps recenterTrigger
+  useEffect(() => {
+    if (!recenterTrigger) return undefined;
+    if (sdkState === "ready" && mapInstanceRef.current) {
+      mapInstanceRef.current.panTo({
+        lat: pickupLatLng.lat - (showRoute ? 0 : 0.0042),
+        lng: pickupLatLng.lng,
+      });
+      mapInstanceRef.current.setZoom(14.5);
+      return undefined;
+    }
+    const t = setTimeout(() => {
+      setZoom(1.1);
+      setPan({ x: -85, y: -40 });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [recenterTrigger, sdkState, pickupLatLng.lat, pickupLatLng.lng, showRoute]);
+
   // SVG Fallback Route
   const routePath = useMemo(() => {
     if (!pickup || !dropoff) return "";
@@ -516,6 +537,7 @@ export default function InteractiveMap({
           </g>
 
           {isDriverMode &&
+            showHotspots &&
             DRIVER_HOTSPOTS.map((hs) => (
               <g key={hs.id}>
                 <circle
@@ -630,35 +652,37 @@ export default function InteractiveMap({
       )}
 
       {/* Map Controls: Zoom +/- & Recenter */}
-      <div
-        data-map-control="true"
-        className={`absolute right-3 ${minimalOverlay ? "top-[64px]" : "top-14"} flex flex-col gap-1.5 z-20`}
-      >
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          aria-label="Zoom in map"
-          className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+      {!hideControls && (
+        <div
+          data-map-control="true"
+          className={`absolute right-3 ${minimalOverlay ? "top-[64px]" : "top-14"} flex flex-col gap-1.5 z-20`}
         >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          aria-label="Zoom out map"
-          className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={recenter}
-          aria-label="Recenter map"
-          className="w-8 h-8 rounded-full bg-white/95 text-[#2F50C1] shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-        >
-          <Compass className="w-3.5 h-3.5" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            aria-label="Zoom in map"
+            className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            aria-label="Zoom out map"
+            className="w-8 h-8 rounded-full bg-white/95 text-slate-800 shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={recenter}
+            aria-label="Recenter map"
+            className="w-8 h-8 rounded-full bg-white/95 text-[#2F50C1] shadow-md border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+          >
+            <Compass className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

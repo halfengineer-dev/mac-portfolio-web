@@ -6,11 +6,9 @@ const JikelezaPreview = lazy(() => import("./JikelezaPreview"));
 
 export default function JikelezaEmulatorWindow() {
   const screen = useJikelezaPreviewStore((s) => s.screen);
-  const role = useJikelezaPreviewStore((s) => s.role);
   const authStep = useJikelezaPreviewStore((s) => s.authStep);
   const onboardingIndex = useJikelezaPreviewStore((s) => s.onboardingIndex);
   const themeMode = useJikelezaPreviewStore((s) => s.themeMode);
-  const isDriverScreen = screen === "home" && role === "driver";
   const isOnboarding = screen === "onboarding";
   const isLoginHero = screen === "auth" && authStep === "login";
   const isDarkProfile =
@@ -20,16 +18,15 @@ export default function JikelezaEmulatorWindow() {
         typeof document !== "undefined" &&
         document.documentElement.getAttribute("data-theme") === "dark"));
 
-  const statusBarTheme =
-    isDriverScreen || isDarkProfile
-      ? "light"
-      : isOnboarding
-        ? onboardingIndex === 0
-          ? "dark"
-          : "light"
-        : "dark";
+  const statusBarTheme = isDarkProfile
+    ? "light"
+    : isOnboarding
+      ? onboardingIndex === 0
+        ? "dark"
+        : "light"
+      : "dark";
 
-  const navTheme = isDriverScreen || isOnboarding || isDarkProfile ? "light" : "dark";
+  const navTheme = isOnboarding || isDarkProfile ? "light" : "dark";
 
   return (
     <MobileEmulator
@@ -38,7 +35,7 @@ export default function JikelezaEmulatorWindow() {
       statusBarTheme={statusBarTheme}
       navTheme={navTheme}
       screenBgClass={
-        isDriverScreen || isOnboarding
+        isOnboarding
           ? "bg-black"
           : isDarkProfile
             ? "bg-[#12151B]"

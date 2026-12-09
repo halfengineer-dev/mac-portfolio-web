@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
   ArrowLeft,
+  Banknote,
   Car,
   ChevronRight,
+  CircleDollarSign,
   CreditCard,
   Database,
   FileCheck2,
@@ -16,13 +18,23 @@ import {
   ShieldCheck,
   Sun,
   SunMoon,
+  TrendingUp,
   User,
   UserCog,
   UserPlus,
   UserX,
+  Users,
   Wallet,
   X,
 } from "lucide-react";
+import {
+  CommissionWalletSubScreen,
+  DocumentsSubScreen,
+  DriverWalletPayoutsSubScreen,
+  JikelezaCoinsSubScreen,
+  RiderEarningsSubScreen,
+  VehicleDetailsSubScreen,
+} from "./DriverSubScreens";
 import {
   EditProfileSubScreen,
   HelpCentreSubScreen,
@@ -143,9 +155,66 @@ export default function ProfileMenuScreen({ store }) {
     );
   }
 
-  const profile = store.userProfile || {};
+  if (subScreen === "driver-vehicles") {
+    return (
+      <VehicleDetailsSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+  if (subScreen === "driver-documents") {
+    return (
+      <DocumentsSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+  if (subScreen === "driver-commission") {
+    return (
+      <CommissionWalletSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+  if (subScreen === "driver-earnings") {
+    return (
+      <RiderEarningsSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+  if (subScreen === "driver-wallet") {
+    return (
+      <DriverWalletPayoutsSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+  if (subScreen === "driver-coins") {
+    return (
+      <JikelezaCoinsSubScreen
+        store={store}
+        dark={isDark}
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+
+  const isDriver = store.role === "driver";
+  const profile = isDriver ? store.driverProfile || {} : store.userProfile || {};
   const fullName =
-    `${profile.firstName || ""} ${profile.lastName || ""}`.trim() || "Sourav Dubey";
+    `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
+    (isDriver ? "GooglePlay Driver" : "Sourav Dubey");
 
   return (
     <div
@@ -192,10 +261,11 @@ export default function ProfileMenuScreen({ store }) {
 
             <h2 className="text-[19px] font-bold tracking-tight">{fullName}</h2>
             <p className="text-[12.5px] text-[#64748B] mt-0.5">
-              {profile.mobile || "+27 820000001"}
+              {profile.mobile || (isDriver ? "+27820000002" : "+27 820000001")}
             </p>
             <p className="text-[12px] text-[#64748B] mt-0.5">
-              {profile.email || "sourav@jikeleza.taxi"}
+              {profile.email ||
+                (isDriver ? "play-driver@jikeleza.taxi" : "sourav@jikeleza.taxi")}
             </p>
 
             <button
@@ -211,139 +281,293 @@ export default function ProfileMenuScreen({ store }) {
 
         {/* Grouped Menu Sections */}
         <div className="px-4 space-y-4">
-          <Section title="Account" dark={isDark}>
-            <OptionRow
-              icon={UserCog}
-              title="Edit Profile"
-              subtitle="Update name, email & photo"
-              onClick={() => setSubScreen("edit-profile")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={UserX}
-              title="Delete Account"
-              subtitle="Permanently remove account & data"
-              destructive
-              onClick={() => setDeleteSheetOpen(true)}
-              dark={isDark}
-            />
-          </Section>
+          {isDriver ? (
+            <>
+              {/* Driver Today's Earnings Mint Banner */}
+              <button
+                type="button"
+                onClick={() => setSubScreen("driver-earnings")}
+                className={`w-full rounded-[16px] border p-4 flex items-center justify-between gap-2 text-left transition-opacity hover:opacity-95 ${
+                  isDark
+                    ? "bg-[#1A2A22] border-[#1F3D2E]"
+                    : "bg-[#ECFDF5] border-[#A7F3D0]"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                      isDark ? "bg-[#23372E] text-[#10B981]" : "bg-[#D1FAE5] text-[#10B981]"
+                    }`}
+                  >
+                    <TrendingUp className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <div
+                      className={`text-[13px] font-semibold ${
+                        isDark ? "text-white" : "text-[#065F46]"
+                      }`}
+                    >
+                      Today&apos;s Earnings
+                    </div>
+                    <div className="text-[17px] font-extrabold text-[#059669] leading-tight">
+                      R{Number(store.driverEarningsToday || 0)}
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#10B981] shrink-0">
+                  <span>View Details</span>
+                  <ChevronRight className="w-4 h-4" />
+                </span>
+              </button>
 
-          <Section title="Addresses" dark={isDark}>
-            <OptionRow
-              icon={MapPin}
-              title="Saved Addresses"
-              subtitle="Home, Office, Gym & more"
-              onClick={() => setSubScreen("addresses")}
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Account" dark={isDark}>
+                <OptionRow
+                  icon={UserCog}
+                  title="Edit Profile"
+                  subtitle="Update name, email & photo"
+                  onClick={() => setSubScreen("edit-profile")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Users}
+                  title="Invite Friends"
+                  subtitle="Refer and earn rewards"
+                  onClick={() => setSubScreen("invite")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Car}
+                  title="Vehicle Details"
+                  subtitle="Manage your vehicle info"
+                  onClick={() => setSubScreen("driver-vehicles")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={FileText}
+                  title="Documents"
+                  subtitle="License, RC & verification"
+                  onClick={() => setSubScreen("driver-documents")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={UserX}
+                  title="Delete Account"
+                  subtitle="Permanently remove driver account & data"
+                  destructive
+                  onClick={() => setDeleteSheetOpen(true)}
+                  dark={isDark}
+                />
+              </Section>
 
-          <Section title="Share & Safety" dark={isDark}>
-            <OptionRow
-              icon={UserPlus}
-              title="Invite Friends"
-              subtitle="Earn on every ride"
-              onClick={() => setSubScreen("invite")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={FileCheck2}
-              title="Marketer Income Statement"
-              subtitle="Download verified referral earnings PDF"
-              onClick={() => setStatementOpen(true)}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={ShieldCheck}
-              title="Safety"
-              subtitle="Trusted contacts & emergency"
-              onClick={() => store.navigate("safety")}
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Commission Wallet" dark={isDark}>
+                <OptionRow
+                  icon={Wallet}
+                  title="Recharge Wallet"
+                  subtitle="Manage trip commission balance"
+                  onClick={() => setSubScreen("driver-commission")}
+                  dark={isDark}
+                />
+              </Section>
 
-          <Section title="Payments & Rewards" dark={isDark}>
-            <OptionRow
-              icon={CreditCard}
-              title="Payment Methods"
-              subtitle="Manage saved cards & payment options"
-              onClick={() => setSubScreen("payment-methods")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={Wallet}
-              title="Wallet"
-              subtitle={`Balance: R${Number(store.walletBalance || 0).toFixed(2)}`}
-              onClick={() => store.navigate("wallet")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={CreditCard}
-              title="Payment History"
-              subtitle="View ride transactions"
-              onClick={() => setSubScreen("payment-history")}
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Earnings & Wallet" dark={isDark}>
+                <OptionRow
+                  icon={Banknote}
+                  title="My Earnings"
+                  subtitle="Track your daily earnings"
+                  onClick={() => setSubScreen("driver-earnings")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Wallet}
+                  title="Wallet & Payouts"
+                  subtitle="Bank account & withdrawals"
+                  onClick={() => setSubScreen("driver-wallet")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={CircleDollarSign}
+                  title="Jikeleza Coins"
+                  subtitle="View balance & history"
+                  onClick={() => setSubScreen("driver-coins")}
+                  dark={isDark}
+                />
+              </Section>
 
-          <Section title="Preferences" dark={isDark}>
-            <OptionRow
-              icon={SunMoon}
-              title="Theme & Appearance"
-              subtitle={themeLabel}
-              rightLabel={themeLabel}
-              onClick={() => setThemeModalOpen(true)}
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Preferences" dark={isDark}>
+                <OptionRow
+                  icon={SunMoon}
+                  title="Theme & Appearance"
+                  subtitle={themeLabel}
+                  rightLabel={themeLabel}
+                  onClick={() => setThemeModalOpen(true)}
+                  dark={isDark}
+                />
+              </Section>
 
-          <Section title="Developer Tools" dark={isDark}>
-            <OptionRow
-              icon={Database}
-              title="Clear App Storage"
-              subtitle="Clears all local data and resets state"
-              onClick={() => store.clearAppStorageDemo()}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={Car}
-              title={
-                store.role === "passenger"
-                  ? "Switch to Driver Mode"
-                  : "Switch to Passenger Mode"
-              }
-              subtitle="Preview partner & passenger flows"
-              onClick={() =>
-                store.switchRole(store.role === "passenger" ? "driver" : "passenger")
-              }
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Developer Tools" dark={isDark}>
+                <OptionRow
+                  icon={Database}
+                  title="Clear App Storage"
+                  subtitle="Clears all local data and resets state"
+                  onClick={() => store.clearAppStorageDemo()}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Car}
+                  title="Switch to Passenger Mode"
+                  subtitle="Preview passenger & driver flows"
+                  onClick={() => store.switchRole("passenger")}
+                  dark={isDark}
+                />
+              </Section>
 
-          <Section title="Support & Legal" dark={isDark}>
-            <OptionRow
-              icon={HelpCircle}
-              title="Help Centre"
-              subtitle="FAQs & Support"
-              onClick={() => setSubScreen("help")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={ShieldCheck}
-              title="Privacy Policy"
-              subtitle="Read our POPIA privacy policy"
-              onClick={() => setSubScreen("privacy")}
-              dark={isDark}
-            />
-            <OptionRow
-              icon={FileText}
-              title="Terms & Conditions"
-              subtitle="Platform and passenger terms"
-              onClick={() => setSubScreen("terms")}
-              dark={isDark}
-            />
-          </Section>
+              <Section title="Support & Legal" dark={isDark}>
+                <OptionRow
+                  icon={HelpCircle}
+                  title="Help Centre"
+                  subtitle="FAQs & Support"
+                  onClick={() => setSubScreen("help")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={ShieldCheck}
+                  title="Privacy Policy"
+                  onClick={() => setSubScreen("privacy")}
+                  dark={isDark}
+                />
+              </Section>
+            </>
+          ) : (
+            <>
+              <Section title="Account" dark={isDark}>
+                <OptionRow
+                  icon={UserCog}
+                  title="Edit Profile"
+                  subtitle="Update name, email & photo"
+                  onClick={() => setSubScreen("edit-profile")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={UserX}
+                  title="Delete Account"
+                  subtitle="Permanently remove account & data"
+                  destructive
+                  onClick={() => setDeleteSheetOpen(true)}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Addresses" dark={isDark}>
+                <OptionRow
+                  icon={MapPin}
+                  title="Saved Addresses"
+                  subtitle="Home, Office, Gym & more"
+                  onClick={() => setSubScreen("addresses")}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Share & Safety" dark={isDark}>
+                <OptionRow
+                  icon={UserPlus}
+                  title="Invite Friends"
+                  subtitle="Earn on every ride"
+                  onClick={() => setSubScreen("invite")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={FileCheck2}
+                  title="Marketer Income Statement"
+                  subtitle="Download verified referral earnings PDF"
+                  onClick={() => setStatementOpen(true)}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={ShieldCheck}
+                  title="Safety"
+                  subtitle="Trusted contacts & emergency"
+                  onClick={() => store.navigate("safety")}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Payments & Rewards" dark={isDark}>
+                <OptionRow
+                  icon={CreditCard}
+                  title="Payment Methods"
+                  subtitle="Manage saved cards & payment options"
+                  onClick={() => setSubScreen("payment-methods")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Wallet}
+                  title="Wallet"
+                  subtitle={`Balance: R${Number(store.walletBalance || 0).toFixed(2)}`}
+                  onClick={() => store.navigate("wallet")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={CreditCard}
+                  title="Payment History"
+                  subtitle="View ride transactions"
+                  onClick={() => setSubScreen("payment-history")}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Preferences" dark={isDark}>
+                <OptionRow
+                  icon={SunMoon}
+                  title="Theme & Appearance"
+                  subtitle={themeLabel}
+                  rightLabel={themeLabel}
+                  onClick={() => setThemeModalOpen(true)}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Developer Tools" dark={isDark}>
+                <OptionRow
+                  icon={Database}
+                  title="Clear App Storage"
+                  subtitle="Clears all local data and resets state"
+                  onClick={() => store.clearAppStorageDemo()}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={Car}
+                  title="Switch to Driver Mode"
+                  subtitle="Preview partner & passenger flows"
+                  onClick={() => store.switchRole("driver")}
+                  dark={isDark}
+                />
+              </Section>
+
+              <Section title="Support & Legal" dark={isDark}>
+                <OptionRow
+                  icon={HelpCircle}
+                  title="Help Centre"
+                  subtitle="FAQs & Support"
+                  onClick={() => setSubScreen("help")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={ShieldCheck}
+                  title="Privacy Policy"
+                  subtitle="Read our POPIA privacy policy"
+                  onClick={() => setSubScreen("privacy")}
+                  dark={isDark}
+                />
+                <OptionRow
+                  icon={FileText}
+                  title="Terms & Conditions"
+                  subtitle="Platform and passenger terms"
+                  onClick={() => setSubScreen("terms")}
+                  dark={isDark}
+                />
+              </Section>
+            </>
+          )}
 
           {/* Logout Button */}
           <button
@@ -361,7 +585,7 @@ export default function ProfileMenuScreen({ store }) {
 
           {/* App Version */}
           <div className="text-center text-[11.5px] text-[#64748B] pb-2">
-            Jikeleza v1.0.0
+            {isDriver ? "Jikeleza Driver v1.0.0" : "Jikeleza v1.0.0"}
           </div>
         </div>
       </div>

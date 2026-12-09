@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { useJikelezaPreviewStore } from "./store/jikelezaPreviewStore";
 import {
-  INCOMING_DRIVER_OFFERS,
   SA_LANDMARKS,
 } from "./data/jikelezaDemoData";
 import InteractiveMap from "./components/InteractiveMap";
@@ -27,6 +26,11 @@ import SearchDestination from "./components/SearchDestination";
 import ProfileMenuScreen from "./components/ProfileMenuScreen";
 import RideHistoryScreen from "./components/RideHistoryScreen";
 import NotificationsScreen from "./components/NotificationsScreen";
+import DriverHomeScreen from "./components/DriverHomeScreen";
+import {
+  DriverWalletPayoutsSubScreen,
+  RiderEarningsSubScreen,
+} from "./components/DriverSubScreens";
 import OnboardingScreen from "./components/OnboardingScreen";
 import RoleSelectionScreen from "./components/RoleSelectionScreen";
 import LoginScreen from "./components/LoginScreen";
@@ -51,6 +55,7 @@ const SCREEN_TITLES = {
   search: "Choose Route",
   history: "My Rides",
   notifications: "Notifications",
+  earnings: "Earnings",
   "ride-detail": "Trip Details",
   wallet: "Wallet",
   safety: "Safety Center",
@@ -129,6 +134,7 @@ export default function JikelezaPreview({ deviceProfile, resetNonce, registerCon
       {store.screen === "search" && <SearchDestinationView />}
       {store.screen === "history" && <RideHistoryView />}
       {store.screen === "notifications" && <NotificationsView />}
+      {store.screen === "earnings" && <DriverEarningsView />}
       {store.screen === "ride-detail" && <RideDetailView />}
       {store.screen === "wallet" && <WalletView />}
       {store.screen === "safety" && <SafetyView />}
@@ -435,149 +441,7 @@ function PassengerHomeView() {
 
 function DriverHomeView() {
   const store = useJikelezaPreviewStore();
-  const offer = INCOMING_DRIVER_OFFERS[store.driverOfferIndex];
-
-  return (
-    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-900">
-      {/* Driver Top Bar */}
-      <div className="absolute top-2.5 inset-x-3 z-30 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => store.switchRole("passenger")}
-          className="px-3 py-1.5 rounded-full bg-white text-slate-900 text-[11px] font-bold shadow-md"
-        >
-          ← Passenger Mode
-        </button>
-
-        <div className="px-3 py-1.5 rounded-full bg-slate-900/90 text-white text-[11.5px] font-bold shadow-md">
-          Today: R{store.driverEarningsToday} ({store.driverTripsToday} trips)
-        </div>
-      </div>
-
-      {/* Map with Demand Hotspots */}
-      <div className="flex-1 min-h-[220px]">
-        <InteractiveMap
-          pickup={
-            store.driverRidePhase !== "idle"
-              ? { ...SA_LANDMARKS[0], ...offer.pickupPoint, name: offer.pickup }
-              : null
-          }
-          dropoff={
-            store.driverRidePhase !== "idle"
-              ? { ...SA_LANDMARKS[4], ...offer.dropoffPoint, name: offer.dropoff }
-              : null
-          }
-          showRoute={store.driverRidePhase !== "idle"}
-          isDriverMode
-          driverOnline={store.driverOnline}
-        />
-      </div>
-
-      {/* Driver Console Bottom Sheet */}
-      <div className="relative z-20 bg-slate-950 text-white rounded-t-[24px] -mt-4 p-4 space-y-3 border-t border-white/10">
-        {store.driverRidePhase === "idle" ? (
-          <>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[11px] text-slate-400">
-                  Toyota Tazz · GP 42 JK ZN
-                </div>
-                <div className="text-[15px] font-extrabold">
-                  {store.driverOnline ? "Online · Scanning Hotspots" : "You are Offline"}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={store.toggleDriverOnline}
-                className={`px-4 py-2 rounded-full text-[12px] font-bold transition-colors ${
-                  store.driverOnline
-                    ? "bg-emerald-500 text-slate-950"
-                    : "bg-[#194BFD] text-white"
-                }`}
-              >
-                {store.driverOnline ? "Go Offline" : "Go Online"}
-              </button>
-            </div>
-
-            {store.driverOnline ? (
-              <div className="p-3.5 rounded-2xl bg-white/[0.07] border border-white/15 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded-full bg-[#FFC300] text-slate-950 text-[10px] font-extrabold">
-                    DEMO RIDE OFFER · {offer.tripType}
-                  </span>
-                  <span className="text-[16px] font-extrabold text-emerald-400">
-                    R{offer.fare}
-                  </span>
-                </div>
-                <div className="text-[12px] space-y-1">
-                  <div className="font-bold">
-                    {offer.passengerName} ({offer.passengerRating}★)
-                  </div>
-                  <div className="text-slate-300 text-[11px]">
-                    Pickup: {offer.pickup}
-                  </div>
-                  <div className="text-slate-300 text-[11px]">
-                    Dropoff: {offer.dropoff} · {offer.distanceKm} km
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={store.declineDriverOffer}
-                    className="flex-1 py-2.5 rounded-xl bg-white/10 text-white font-semibold text-[12px]"
-                  >
-                    Decline
-                  </button>
-                  <button
-                    type="button"
-                    onClick={store.acceptDriverOffer}
-                    className="flex-1 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-[12px]"
-                  >
-                    Accept Trip
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-[11.5px] text-slate-400">
-                Tap Go Online to view Johannesburg surge zones and receive simulated trip offers.
-              </p>
-            )}
-          </>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFC300]">
-                {store.driverRidePhase === "to_pickup"
-                  ? "Navigate to Pickup"
-                  : store.driverRidePhase === "otp_verify"
-                  ? "Verify Rider PIN (4821)"
-                  : store.driverRidePhase === "on_trip"
-                  ? "Trip in Progress"
-                  : "Trip Completed"}
-              </span>
-              <span className="font-extrabold text-emerald-400">R{offer.fare}</span>
-            </div>
-            <div className="text-[12px] text-slate-300">
-              {offer.pickup} → {offer.dropoff}
-            </div>
-            <button
-              type="button"
-              onClick={store.advanceDriverPhase}
-              className="w-full py-3 rounded-xl bg-[#194BFD] text-white font-bold text-[13px]"
-            >
-              {store.driverRidePhase === "to_pickup"
-                ? "Mark Arrived at Pickup"
-                : store.driverRidePhase === "otp_verify"
-                ? "Confirm PIN & Start Trip"
-                : store.driverRidePhase === "on_trip"
-                ? "Complete Dropoff"
-                : "Collect R" + offer.fare + " & Back to Radar"}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <DriverHomeScreen store={store} />;
 }
 
 function SearchDestinationView() {
@@ -624,8 +488,23 @@ function RideDetailView() {
   );
 }
 
+function DriverEarningsView() {
+  const store = useJikelezaPreviewStore();
+  return <RiderEarningsSubScreen store={store} dark={false} onBack={() => store.goBack()} />;
+}
+
 function WalletView() {
-  const { walletBalance, transactions, topUpDemoWallet, goBack } = useJikelezaPreviewStore();
+  const store = useJikelezaPreviewStore();
+  if (store.role === "driver") {
+    return (
+      <DriverWalletPayoutsSubScreen
+        store={store}
+        dark={false}
+        onBack={() => store.goBack()}
+      />
+    );
+  }
+  const { walletBalance, transactions, topUpDemoWallet, goBack } = store;
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-hidden">
       <HeaderBar title="Jikeleza Wallet" onBack={goBack} />
