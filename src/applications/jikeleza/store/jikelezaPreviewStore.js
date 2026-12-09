@@ -13,8 +13,28 @@ import { hapticsAdapter } from "../../../services/emulator/nativeAdapters.js";
 
 function computeRouteMetrics(pickup, dropoff) {
   if (!pickup || !dropoff) return { distanceKm: 6.2, durationMin: 14 };
-  const dx = (dropoff.x - pickup.x) * 0.065;
-  const dy = (dropoff.y - pickup.y) * 0.065;
+  if (
+    typeof pickup.lat === "number" &&
+    typeof pickup.lng === "number" &&
+    typeof dropoff.lat === "number" &&
+    typeof dropoff.lng === "number"
+  ) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(dropoff.lat - pickup.lat);
+    const dLng = toRad(dropoff.lng - pickup.lng);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(pickup.lat)) *
+        Math.cos(toRad(dropoff.lat)) *
+        Math.sin(dLng / 2) ** 2;
+    const straightKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const dist = Math.max(0.8, Number((straightKm * 1.25).toFixed(1)));
+    const dur = Math.max(4, Math.round(dist * 1.6 + 3));
+    return { distanceKm: dist, durationMin: dur };
+  }
+  const dx = ((dropoff.x ?? 280) - (pickup.x ?? 265)) * 0.065;
+  const dy = ((dropoff.y ?? 260) - (pickup.y ?? 215)) * 0.065;
   const dist = Math.max(2.1, Number(Math.hypot(dx, dy).toFixed(1)));
   const dur = Math.max(6, Math.round(dist * 1.9 + 3));
   return { distanceKm: dist, durationMin: dur };
@@ -34,14 +54,18 @@ export const useJikelezaPreviewStore = create((set, get) => ({
   authCountryCode: "+27",
   authReferralCode: "",
   locationPermissionGranted: false,
+  userCurrentLocation: null,
+  lastCancelledRide: null,
 
   // Passenger Booking State
   pickup: DEFAULT_PICKUP,
   dropoff: DEFAULT_DROPOFF,
-  tripType: "solo", // 'solo' | 'shared'
+  routeDirections: null,
+  savedFavourites: [],
+  tripType: "shared", // 'solo' | 'shared'
   passengerCount: 1,
-  selectedVehicleId: 2, // Toyota Tazz default per VehicleSelector business rule
-  paymentMethod: "Jikeleza Wallet",
+  selectedVehicleId: 2, // Toyota Tazz / Jikeleza Go default per VehicleSelector business rule
+  paymentMethod: "Cash",
   offeredFare: null,
   ridePhase: "idle", // 'idle' | 'selecting' | 'searching' | 'driver_assigned' | 'arrived' | 'in_progress' | 'completed'
   rideProgress: 0,
@@ -49,9 +73,38 @@ export const useJikelezaPreviewStore = create((set, get) => ({
   lastRating: 5,
 
   // Account, Wallet, History, Safety
+  userProfile: {
+    firstName: "Sourav",
+    lastName: "Dubey",
+    email: "sourav@jikeleza.taxi",
+    mobile: "+27 820000001",
+    avatarUri: "",
+  },
+  themeMode: "light", // 'light' | 'dark' | 'system'
+  savedCards: [
+    {
+      id: "card-1",
+      cardBrand: "Visa",
+      lastFour: "4242",
+      expiryMonth: 9,
+      expiryYear: 2028,
+      bankName: "FNB South Africa",
+      isDefault: true,
+    },
+    {
+      id: "card-2",
+      cardBrand: "Mastercard",
+      lastFour: "8819",
+      expiryMonth: 4,
+      expiryYear: 2027,
+      bankName: "Standard Bank",
+      isDefault: false,
+    },
+  ],
   walletBalance: 340,
   transactions: INITIAL_WALLET_TX,
   rideHistory: INITIAL_RIDE_HISTORY,
+  notifications: [],
   selectedTripId: null,
   trustedContacts: [
     { id: "tc-1", name: "Aarav (Emergency Contact)", relation: "Family", phone: "+27 83 ••• •812" },
@@ -146,15 +199,21 @@ export const useJikelezaPreviewStore = create((set, get) => ({
 
   finishVerificationSuccess: () => set({ authStep: "enable-location" }),
 
-  finishLocationPrompt: (granted) => {
+  finishLocationPrompt: (granted, resolvedLocation = null) => {
     const role = get().role || "passenger";
-    set({ locationPermissionGranted: granted });
+    set((s) => ({
+      locationPermissionGranted: granted,
+      userCurrentLocation: resolvedLocation || s.userCurrentLocation,
+      pickup: resolvedLocation || s.pickup,
+      routeDirections: null,
+    }));
     get().enterDemoAs(role);
+    const label = resolvedLocation?.name || "Sandton, Johannesburg";
     set({
       toastNotice: granted
         ? role === "driver"
-          ? "Location enabled — Driver Demo Mode active"
-          : "Location enabled — Sandton, Johannesburg"
+          ? `Location enabled — ${label}`
+          : `Location enabled — ${label}`
         : role === "driver"
           ? "Using default Johannesburg location — Driver Demo Mode"
           : "Using default Johannesburg location — Passenger Demo Mode",
@@ -191,8 +250,153 @@ export const useJikelezaPreviewStore = create((set, get) => ({
 
   setAuthStep: (authStep) => set({ authStep }),
 
-  setPickup: (pickup) => set({ pickup, offeredFare: null }),
-  setDropoff: (dropoff) => set({ dropoff, offeredFare: null }),
+  setPickup: (pickup) => set({ pickup, offeredFare: null, routeDirections: null }),
+  setDropoff: (dropoff) => set({ dropoff, offeredFare: null, routeDirections: null }),
+  setRouteDirections: (routeDirections) => set({ routeDirections }),
+
+  saveFavouriteLocation: (type, location) =>
+    set((s) => {
+      const next = s.savedFavourites.filter((f) => f.type !== type);
+      return {
+        savedFavourites: [
+          ...next,
+          {
+            id: `fav-${type}-${Date.now()}`,
+            type,
+            label: location.label || type.charAt(0) + type.slice(1).toLowerCase(),
+            name: location.name || location.address || location.label,
+            suburb: location.suburb || location.address || "",
+            address: location.address || location.suburb || location.name,
+            lat: location.lat,
+            lng: location.lng,
+            x: location.x ?? 265,
+            y: location.y ?? 215,
+          },
+        ],
+      };
+    }),
+
+  removeFavouriteLocation: (idOrType) =>
+    set((s) => ({
+      savedFavourites: s.savedFavourites.filter(
+        (f) => f.id !== idOrType && f.type !== idOrType
+      ),
+    })),
+
+  updateUserProfile: (patch) =>
+    set((s) => ({
+      userProfile: { ...s.userProfile, ...patch },
+      toastNotice: "Profile updated (Demo)",
+    })),
+
+  setThemeMode: (themeMode) => set({ themeMode }),
+
+  addSavedCard: (card) =>
+    set((s) => {
+      const hasDefault = s.savedCards.some((c) => c.isDefault);
+      return {
+        savedCards: [
+          ...s.savedCards,
+          {
+            id: `card-${Date.now()}`,
+            isDefault: !hasDefault,
+            ...card,
+          },
+        ],
+        toastNotice: `${card.cardBrand} •••• ${card.lastFour} saved (Demo)`,
+      };
+    }),
+
+  setDefaultCard: (cardId) =>
+    set((s) => ({
+      savedCards: s.savedCards.map((c) => ({ ...c, isDefault: c.id === cardId })),
+      toastNotice: "Default card updated",
+    })),
+
+  removeSavedCard: (cardId) =>
+    set((s) => ({
+      savedCards: s.savedCards.filter((c) => c.id !== cardId),
+      toastNotice: "Card removed",
+    })),
+
+  clearAppStorageDemo: () =>
+    set({
+      savedFavourites: [],
+      routeDirections: null,
+      offeredFare: null,
+      ridePhase: "idle",
+      screen: "home",
+      historyStack: [],
+      toastNotice: "App storage cleared & state reset",
+    }),
+
+  logoutDemo: () =>
+    set({
+      isAuthenticated: false,
+      screen: "auth",
+      authStep: "role-selection",
+      historyStack: [],
+      ridePhase: "idle",
+      toastNotice: "Signed out (Demo)",
+    }),
+
+  markNotificationRead: (id) =>
+    set((s) => ({
+      notifications: s.notifications.map((n) =>
+        n.id === id ? { ...n, isUnread: false } : n
+      ),
+    })),
+
+  markAllNotificationsRead: () =>
+    set((s) => ({
+      notifications: s.notifications.map((n) => ({ ...n, isUnread: false })),
+      toastNotice: "All notifications marked as read",
+    })),
+
+  clearNotifications: () =>
+    set({
+      notifications: [],
+      toastNotice: "Notifications cleared",
+    }),
+
+  seedSampleNotifications: () =>
+    set({
+      notifications: [
+        {
+          id: "notif-1",
+          title: "Ride Completed · Sandton City",
+          message: "Your trip to Rosebank Gautrain was completed safely. Fare R84 settled.",
+          time: "12m ago",
+          category: "Trips",
+          isUnread: true,
+        },
+        {
+          id: "notif-2",
+          title: "Shared Carpool Savings Unlocked",
+          message: "Save up to 50% on shared corridor trips across Johannesburg & Gqeberha.",
+          time: "2h ago",
+          category: "Offers",
+          isUnread: true,
+        },
+        {
+          id: "notif-3",
+          title: "Invite Friends & Earn R25",
+          message: "Share code JIKELEZA-SA25 with friends and earn R25 credit on their first trip.",
+          time: "1d ago",
+          category: "Promotions",
+          isUnread: false,
+        },
+        {
+          id: "notif-4",
+          title: "POPIA Security Verified",
+          message: "Your trusted emergency contacts and account security settings are active.",
+          time: "3d ago",
+          category: "Account",
+          isUnread: false,
+        },
+      ],
+      toastNotice: "Sample notifications loaded",
+    }),
 
   setTripType: (tripType) => set({ tripType, offeredFare: null }),
   setPassengerCount: (passengerCount) => set({ passengerCount, offeredFare: null }),
@@ -201,23 +405,44 @@ export const useJikelezaPreviewStore = create((set, get) => ({
   setOfferedFare: (offeredFare) => set({ offeredFare }),
 
   getFareSummary: () => {
-    const { pickup, dropoff, selectedVehicleId, tripType, passengerCount, offeredFare } = get();
-    const { distanceKm, durationMin } = computeRouteMetrics(pickup, dropoff);
+    const {
+      pickup,
+      dropoff,
+      routeDirections,
+      selectedVehicleId,
+      tripType,
+      passengerCount,
+      offeredFare,
+    } = get();
+    const computed = computeRouteMetrics(pickup, dropoff);
+    const distanceKm = routeDirections?.distanceKm ?? computed.distanceKm;
+    const durationMin = routeDirections?.durationMin ?? computed.durationMin;
     const fares = calculateJikelezaFare(distanceKm, durationMin);
     const vehicle =
       VEHICLE_CATALOGUE.find((v) => v.id === selectedVehicleId) || VEHICLE_CATALOGUE[1];
-    const baseFare = fares[vehicle.fareKey] || 50;
-    const recommendedFare =
-      tripType === "shared"
-        ? Math.ceil(baseFare * 0.65 * passengerCount)
-        : baseFare;
+
+    const isBike = vehicle.id === 1 || vehicle.fareKey === "bike";
+    const isPremium = vehicle.id === 4 || vehicle.fareKey === "cabPremium";
+    const effectivePax = isBike || tripType === "solo" ? 1 : passengerCount;
+
+    let minimumFare = 24 * effectivePax;
+    if (isBike) {
+      minimumFare = 15;
+    } else if (isPremium) {
+      minimumFare = tripType === "solo" ? 70 : 35 * effectivePax;
+    } else if (tripType === "solo") {
+      minimumFare = 50;
+    }
+
+    const recommendedFare = minimumFare;
     return {
       distanceKm,
       durationMin,
       fares,
       vehicle,
+      minimumFare,
       recommendedFare,
-      activeFare: offeredFare ?? recommendedFare,
+      activeFare: Math.max(minimumFare, offeredFare ?? recommendedFare),
     };
   },
 
@@ -263,6 +488,17 @@ export const useJikelezaPreviewStore = create((set, get) => ({
         ridePhase: "completed",
         rideProgress: 1,
         rideHistory: [newTrip, ...s.rideHistory],
+        notifications: [
+          {
+            id: `notif-${Date.now()}`,
+            title: `Ride Completed · ${dropoff.name}`,
+            message: `Arrived safely with ${assignedDriver.name}. Demo fare R${summary.activeFare} via ${paymentMethod}.`,
+            time: "Just now",
+            category: "Trips",
+            isUnread: true,
+          },
+          ...s.notifications,
+        ],
         walletBalance:
           paymentMethod === "Jikeleza Wallet"
             ? Math.max(0, s.walletBalance - summary.activeFare)
@@ -284,13 +520,59 @@ export const useJikelezaPreviewStore = create((set, get) => ({
     }
   },
 
-  cancelDemoRide: () => {
+  cancelDemoRide: (reason = "") => {
     hapticsAdapter.trigger("light");
-    set({
+    const { pickup, dropoff, paymentMethod } = get();
+    const summary = get().getFareSummary();
+    const nowLabel = new Date().toLocaleDateString("en-ZA", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "2-digit",
+    });
+    const timeLabel = new Date().toLocaleTimeString("en-ZA", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    set((s) => ({
       ridePhase: "idle",
       rideProgress: 0,
-      toastNotice: "Demo ride cancelled — no charges applied",
-    });
+      lastCancelledRide: reason ? { pickup, dropoff, reason, at: Date.now() } : null,
+      rideHistory: reason
+        ? [
+            {
+              id: `trip-${Date.now()}`,
+              date: nowLabel,
+              pickupTime: timeLabel,
+              pickup: pickup.suburb || pickup.name,
+              dropoff: dropoff.suburb || dropoff.name,
+              distanceKm: summary.distanceKm,
+              durationMin: summary.durationMin,
+              vehicle: summary.vehicle.name,
+              driver: "Not assigned",
+              fare: summary.activeFare,
+              status: "Cancelled",
+              paymentMethod,
+            },
+            ...s.rideHistory,
+          ]
+        : s.rideHistory,
+      notifications: reason
+        ? [
+            {
+              id: `notif-${Date.now()}`,
+              title: "Ride Request Cancelled",
+              message: `Your ride to ${dropoff.name} was cancelled (${reason}). You have not been charged.`,
+              time: "Just now",
+              category: "Trips",
+              isUnread: true,
+            },
+            ...s.notifications,
+          ]
+        : s.notifications,
+      toastNotice: reason ? "Ride request cancelled" : "Demo ride cancelled — no charges applied",
+    }));
   },
 
   finishCompletedRide: (rating = 5) => {
@@ -398,18 +680,24 @@ export const useJikelezaPreviewStore = create((set, get) => ({
       authCountryCode: "+27",
       authReferralCode: "",
       locationPermissionGranted: false,
+      userCurrentLocation: null,
+      lastCancelledRide: null,
       pickup: DEFAULT_PICKUP,
       dropoff: DEFAULT_DROPOFF,
-      tripType: "solo",
+      routeDirections: null,
+      savedFavourites: [],
+      themeMode: "light",
+      tripType: "shared",
       passengerCount: 1,
       selectedVehicleId: 2,
-      paymentMethod: "Jikeleza Wallet",
+      paymentMethod: "Cash",
       offeredFare: null,
       ridePhase: "idle",
       rideProgress: 0,
       walletBalance: 340,
       transactions: INITIAL_WALLET_TX,
       rideHistory: INITIAL_RIDE_HISTORY,
+      notifications: [],
       driverOnline: false,
       driverRidePhase: "idle",
       driverEarningsToday: 1240,

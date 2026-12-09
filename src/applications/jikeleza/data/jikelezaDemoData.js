@@ -311,3 +311,47 @@ export const INCOMING_DRIVER_OFFERS = [
     dropoffPoint: { x: 260, y: 395 },
   },
 ];
+
+// Popular destinations matching SearchDestination.tsx
+export const POPULAR_DESTINATIONS = [
+  {
+    id: "pop-1",
+    name: "RockLand Polutry",
+    suburb: "Uitenhage, Eastern Cape",
+    lat: -33.767460638538736,
+    lng: 25.35941858650596,
+    x: 245,
+    y: 285,
+    tag: "Popular",
+  },
+  {
+    id: "pop-2",
+    name: "Cuyler St.",
+    suburb: "Kariega, Eastern Cape",
+    lat: -33.768654017306126,
+    lng: 25.38920061277378,
+    x: 318,
+    y: 255,
+    tag: "Popular",
+  },
+  {
+    id: "pop-3",
+    name: "Motherwell Shopping Centre",
+    suburb: "Gqeberha, Eastern Cape",
+    lat: -33.80986672585705,
+    lng: 25.59364154232936,
+    x: 260,
+    y: 395,
+    tag: "Popular",
+  },
+  {
+    id: "pop-4",
+    name: "Port Elizabeth",
+    suburb: "Gqeberha Central, Eastern Cape",
+    lat: -33.997913914742014,
+    lng: 25.663097744176593,
+    x: 495,
+    y: 260,
+    tag: "Popular",
+  },
+];

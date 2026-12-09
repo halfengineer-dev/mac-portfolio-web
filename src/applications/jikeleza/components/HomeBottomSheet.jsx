@@ -40,6 +40,8 @@ const PROMO_SLIDES = [
 export default function HomeBottomSheet({
   isIdle,
   isHidden = false,
+  savedFavourites = [],
+  onSaveFavourite,
   onSearchPress,
   onSelectSavedLocation,
   onOpenSafety,
@@ -59,10 +61,11 @@ export default function HomeBottomSheet({
   const [expanded, setExpanded] = useState(false);
   const [dragHeightPx, setDragHeightPx] = useState(null);
   const [promoIndex, setPromoIndex] = useState(0);
-  const [savedLocations, setSavedLocations] = useState({});
   const [pickerType, setPickerType] = useState(null);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+
+  const getSavedByType = (type) => savedFavourites.find((f) => f.type === type);
 
   // Auto-advance promo carousel every 4s while idle
   useEffect(() => {
@@ -146,7 +149,7 @@ export default function HomeBottomSheet({
   };
 
   const handleSavedTap = (item) => {
-    const existing = savedLocations[item.id];
+    const existing = getSavedByType(item.id);
     if (existing) {
       onSelectSavedLocation?.(existing);
       return;
@@ -156,7 +159,11 @@ export default function HomeBottomSheet({
 
   const handleSaveLandmark = (landmark) => {
     if (!pickerType) return;
-    setSavedLocations((prev) => ({ ...prev, [pickerType.id]: landmark }));
+    onSaveFavourite?.(pickerType.id, {
+      ...landmark,
+      label: pickerType.label,
+      address: `${landmark.name}, ${landmark.suburb}`,
+    });
     onShowNotice?.(`${pickerType.label} saved: ${landmark.name}`);
     setPickerType(null);
   };
@@ -246,7 +253,7 @@ export default function HomeBottomSheet({
           {/* Saved Locations Bar (+ Home, + Office, + Gym, +) */}
           <div className="w-full flex items-center gap-2 overflow-x-auto pt-3 pb-1 shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {SAVED_TYPES.map((item) => {
-              const saved = savedLocations[item.id];
+              const saved = getSavedByType(item.id);
               const SavedIcon = item.icon;
               return (
                 <button
@@ -272,7 +279,7 @@ export default function HomeBottomSheet({
               aria-label="Add saved place"
               onClick={() => {
                 const nextUnsaved =
-                  SAVED_TYPES.find((t) => !savedLocations[t.id]) || SAVED_TYPES[0];
+                  SAVED_TYPES.find((t) => !getSavedByType(t.id)) || SAVED_TYPES[0];
                 setPickerType(nextUnsaved);
               }}
               className="shrink-0 w-9 h-9 rounded-full bg-white border border-[#E2E8F0] shadow-[0_1px_3px_rgba(0,0,0,0.04)] flex items-center justify-center hover:border-[#2F50C1]/50"
