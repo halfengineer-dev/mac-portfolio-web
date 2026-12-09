@@ -1,0 +1,489 @@
+/* ==========================================================================
+   macOS Tahoe 26.5.2 — Liquid Glass Design System Tokens & Surface Materials
+   ========================================================================== */
+
+:root {
+  --os-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Georama", "Segoe UI", sans-serif;
+  --os-mono: "SF Mono", "Roboto Mono", ui-monospace, monospace;
+
+  /* Core Tahoe 26 Liquid Glass Tokens — Light Appearance */
+  --glass-ultra-clear: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  --glass-standard: linear-gradient(
+    155deg,
+    rgba(248, 250, 255, 0.78) 0%,
+    rgba(236, 241, 252, 0.66) 52%,
+    rgba(245, 248, 255, 0.74) 100%
+  );
+  --glass-tinted: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.64) 0%,
+    rgba(238, 244, 255, 0.44) 100%
+  );
+  --glass-elevated: linear-gradient(
+    160deg,
+    rgba(252, 253, 255, 0.94) 0%,
+    rgba(244, 247, 253, 0.90) 100%
+  );
+
+  --glass-border: rgba(255, 255, 255, 0.64);
+  --glass-hairline: rgba(15, 20, 35, 0.11);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 -0.5px 0 rgba(255, 255, 255, 0.32);
+  --glass-shadow: 0 22px 54px rgba(10, 14, 28, 0.22), 0 4px 16px rgba(10, 14, 28, 0.1);
+  --glass-shadow-elevated: 0 28px 68px rgba(8, 12, 24, 0.28), 0 6px 20px rgba(8, 12, 24, 0.12);
+  --glass-blur: blur(34px) saturate(190%);
+  --glass-blur-subtle: blur(18px) saturate(175%);
+
+  /* Content Surfaces (High readability for windows & reading panes) */
+  --surface-primary: rgba(255, 255, 255, 0.985);
+  --surface-secondary: rgba(244, 246, 252, 0.82);
+  --surface-titlebar: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(246, 248, 252, 0.74) 100%);
+  --text-primary: #111319;
+  --text-secondary: rgba(22, 25, 36, 0.66);
+  --text-tertiary: rgba(22, 25, 36, 0.44);
+  --accent-primary: #007aff;
+  --accent-primary-hover: #0062d6;
+
+  /* Menu Bar Wallpaper-Integrated Contrast (Light Wallpaper Safe) */
+  --menubar-text: rgba(255, 255, 255, 0.96);
+  --menubar-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --menubar-hover: rgba(255, 255, 255, 0.22);
+  --menubar-active: rgba(255, 255, 255, 0.32);
+
+  /* Compatibility Aliases */
+  --os-text-primary: var(--text-primary);
+  --os-text-secondary: var(--text-secondary);
+  --os-text-tertiary: var(--text-tertiary);
+  --os-accent: var(--accent-primary);
+  --os-menu-highlight: var(--accent-primary);
+  --os-separator: rgba(15, 20, 35, 0.1);
+  --os-glass-hairline: var(--glass-hairline);
+  --os-window-bg: var(--surface-primary);
+  --os-window-header: var(--surface-titlebar);
+  --os-window-sidebar: var(--surface-secondary);
+}
+
+[data-theme="dark"] {
+  /* Core Tahoe 26 Liquid Glass Tokens — Dark Appearance */
+  --glass-ultra-clear: linear-gradient(
+    180deg,
+    rgba(20, 24, 36, 0.32) 0%,
+    rgba(12, 14, 22, 0.18) 100%
+  );
+  --glass-standard: linear-gradient(
+    155deg,
+    rgba(34, 38, 52, 0.78) 0%,
+    rgba(20, 22, 32, 0.68) 55%,
+    rgba(30, 34, 48, 0.74) 100%
+  );
+  --glass-tinted: linear-gradient(
+    145deg,
+    rgba(52, 58, 82, 0.64) 0%,
+    rgba(30, 34, 50, 0.5) 100%
+  );
+  --glass-elevated: linear-gradient(
+    160deg,
+    rgba(40, 44, 58, 0.91) 0%,
+    rgba(24, 26, 36, 0.87) 100%
+  );
+
+  --glass-border: rgba(255, 255, 255, 0.22);
+  --glass-hairline: rgba(255, 255, 255, 0.14);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 26px 64px rgba(0, 0, 0, 0.52), 0 6px 20px rgba(0, 0, 0, 0.32);
+  --glass-shadow-elevated: 0 32px 76px rgba(0, 0, 0, 0.64), 0 8px 24px rgba(0, 0, 0, 0.4);
+
+  /* Content Surfaces — Dark Appearance */
+  --surface-primary: rgba(25, 27, 34, 0.985);
+  --surface-secondary: rgba(32, 34, 44, 0.82);
+  --surface-titlebar: linear-gradient(180deg, rgba(40, 42, 54, 0.86) 0%, rgba(30, 32, 42, 0.76) 100%);
+  --text-primary: #f5f6fa;
+  --text-secondary: rgba(235, 238, 250, 0.68);
+  --text-tertiary: rgba(235, 238, 250, 0.42);
+  --accent-primary: #0a84ff;
+  --accent-primary-hover: #409cff;
+
+  --menubar-text: rgba(248, 250, 255, 0.95);
+  --menubar-text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  --menubar-hover: rgba(255, 255, 255, 0.16);
+  --menubar-active: rgba(255, 255, 255, 0.24);
+
+  --os-text-primary: var(--text-primary);
+  --os-text-secondary: var(--text-secondary);
+  --os-text-tertiary: var(--text-tertiary);
+  --os-accent: var(--accent-primary);
+  --os-menu-highlight: var(--accent-primary);
+  --os-separator: rgba(255, 255, 255, 0.12);
+  --os-glass-hairline: var(--glass-hairline);
+  --os-window-bg: var(--surface-primary);
+  --os-window-header: var(--surface-titlebar);
+  --os-window-sidebar: var(--surface-secondary);
+}
+
+.os-surface {
+  font-family: var(--os-font);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==========================================================================
+   Tahoe Liquid Glass Material Classes
+   ========================================================================== */
+
+/* 1. Ultra-Clear Glass (Menu Bar & Spatial Desktop Widgets) */
+.tahoe-menubar-text {
+  font-family: var(--os-font);
+  color: var(--menubar-text);
+  text-shadow: var(--menubar-text-shadow);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tahoe-menubar-glass {
+  background: var(--glass-ultra-clear);
+  backdrop-filter: var(--glass-blur-subtle);
+  -webkit-backdrop-filter: var(--glass-blur-subtle);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.14);
+  color: var(--menubar-text);
+  text-shadow: var(--menubar-text-shadow);
+  transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+.tahoe-glass-ultra {
+  background: var(--glass-ultra-clear);
+  backdrop-filter: var(--glass-blur-subtle);
+  -webkit-backdrop-filter: var(--glass-blur-subtle);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 14px 36px rgba(0, 0, 0, 0.18);
+  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+/* 2. Standard Liquid Glass (Dock, Notification Center, Control Center) */
+.tahoe-glass-standard {
+  background: var(--glass-standard);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--text-primary);
+  transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+/* 3. Tinted Glass (Widget Cards, Active Pills, Inset Controls) */
+.tahoe-glass-tinted {
+  background: var(--glass-tinted);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 6px 18px rgba(0, 0, 0, 0.08);
+  color: var(--text-primary);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+
+/* 4. Elevated Floating Glass (Dropdowns, Context Menus, Spotlight) */
+.tahoe-glass-elevated {
+  background: var(--glass-elevated);
+  backdrop-filter: blur(30px) saturate(195%);
+  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-elevated);
+  color: var(--text-primary);
+}
+
+/* 5. Content Window Shell (Concentric Tahoe Window with Translucent Header + Opaque Body) */
+.tahoe-window-shell {
+  background: var(--surface-primary);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-elevated);
+  color: var(--text-primary);
+  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+.tahoe-window-shell[data-maximized="true"] {
+  background: #ffffff;
+  border: none;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .tahoe-window-shell[data-maximized="true"] {
+  background: #191b22;
+}
+
+.tahoe-window-titlebar {
+  background: var(--surface-titlebar);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  border-bottom: 1px solid var(--os-separator);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+[data-theme="dark"] .tahoe-window-titlebar {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Legacy class mappings so existing sub-views inherit Tahoe Liquid Glass cleanly */
+.os-menubar-glass {
+  background: var(--glass-ultra-clear);
+  backdrop-filter: var(--glass-blur-subtle);
+  -webkit-backdrop-filter: var(--glass-blur-subtle);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--menubar-text);
+  text-shadow: var(--menubar-text-shadow);
+}
+
+.os-menu-dropdown {
+  background: var(--glass-elevated);
+  backdrop-filter: blur(30px) saturate(195%);
+  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-elevated);
+  color: var(--text-primary);
+}
+
+.os-popover-glass {
+  background: var(--glass-standard);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--text-primary);
+  transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+.os-widget-card {
+  background: var(--glass-tinted);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), 0 6px 18px rgba(0, 0, 0, 0.08);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+
+.os-window-shell {
+  background: var(--surface-primary);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-elevated);
+  color: var(--text-primary);
+}
+
+/* Fallback for browsers without backdrop-filter */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tahoe-menubar-glass,
+  .tahoe-glass-ultra,
+  .tahoe-glass-standard,
+  .tahoe-glass-elevated,
+  .os-popover-glass,
+  .os-menu-dropdown {
+    background: rgba(246, 247, 252, 0.94);
+    color: #111319;
+  }
+
+  [data-theme="dark"] .tahoe-menubar-glass,
+  [data-theme="dark"] .tahoe-glass-ultra,
+  [data-theme="dark"] .tahoe-glass-standard,
+  [data-theme="dark"] .tahoe-glass-elevated,
+  [data-theme="dark"] .os-popover-glass,
+  [data-theme="dark"] .os-menu-dropdown {
+    background: rgba(24, 26, 34, 0.95);
+    color: #f5f6fa;
+  }
+}
+
+/* Native macOS Tahoe Liquid Glass Pill Slider */
+.os-cc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.os-cc-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4fb 100%);
+  border: 0.5px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24), inset 0 1px 0 #ffffff;
+  cursor: pointer;
+}
+
+.os-cc-slider::-moz-range-thumb {
+  width: 21px;
+  height: 21px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4fb 100%);
+  border: 0.5px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+  cursor: pointer;
+}
+
+/* Subtle OS scrollbars */
+.os-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.os-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.os-scroll::-webkit-scrollbar-thumb {
+  background: rgba(128, 134, 150, 0.34);
+  border-radius: 9999px;
+}
+
+.os-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 150, 0.52);
+}
+
+.os-theme-transition {
+  transition: background-color 0.35s ease, color 0.35s ease, filter 0.35s ease, border-color 0.35s ease;
+}
+
+@media (max-width: 640px) {
+  /* Lighter blur on mobile for smooth 60fps performance */
+  :root,
+  [data-theme="dark"] {
+    --glass-blur: blur(18px) saturate(165%);
+    --glass-blur-subtle: blur(14px) saturate(155%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tahoe-menubar-glass,
+  .tahoe-glass-ultra,
+  .tahoe-glass-standard,
+  .tahoe-glass-tinted,
+  .tahoe-window-shell,
+  .os-popover-glass,
+  .os-widget-card,
+  .os-theme-transition {
+    transition: none !important;
+  }
+}
+
+.hero-title {
+  font-family: "Avenir Next", "SF Pro Display", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+.hero-subtitle {
+  font-family: "Avenir Next", "SF Pro Display", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.terminal-selection ::selection {
+  background: var(--term-selection, rgba(96, 165, 250, 0.32));
+}
+
+::selection {
+  background: var(--os-selection-bg, rgba(0, 122, 255, 0.28));
+}
+
+/* ==========================================================================
+   Accessibility & Visual System Preferences
+   ========================================================================== */
+
+[data-reduce-transparency="true"] {
+  --glass-blur: none;
+  --glass-blur-subtle: none;
+  --glass-ultra-clear: rgba(242, 245, 251, 0.96);
+  --glass-standard: rgba(245, 247, 252, 0.98);
+  --glass-tinted: rgba(235, 239, 247, 0.98);
+  --glass-elevated: rgba(250, 251, 255, 0.99);
+  --surface-secondary: rgb(242, 244, 249);
+  --surface-titlebar: rgb(246, 248, 252);
+  --surface-primary: rgb(255, 255, 255);
+}
+
+[data-theme="dark"][data-reduce-transparency="true"] {
+  --glass-ultra-clear: rgba(26, 28, 36, 0.97);
+  --glass-standard: rgba(28, 30, 38, 0.98);
+  --glass-tinted: rgba(38, 41, 52, 0.98);
+  --glass-elevated: rgba(32, 34, 44, 0.99);
+  --surface-secondary: rgb(30, 32, 40);
+  --surface-titlebar: rgb(36, 38, 48);
+  --surface-primary: rgb(24, 26, 33);
+}
+
+[data-reduce-transparency="true"] .tahoe-menubar-glass,
+[data-reduce-transparency="true"] .tahoe-glass-ultra,
+[data-reduce-transparency="true"] .tahoe-glass-standard,
+[data-reduce-transparency="true"] .tahoe-glass-tinted,
+[data-reduce-transparency="true"] .tahoe-glass-elevated,
+[data-reduce-transparency="true"] .tahoe-window-titlebar,
+[data-reduce-transparency="true"] .os-popover-glass,
+[data-reduce-transparency="true"] .os-menu-dropdown {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-increase-contrast="true"] {
+  --os-separator: rgba(15, 20, 35, 0.28);
+  --glass-border: rgba(15, 20, 35, 0.34);
+  --glass-hairline: rgba(15, 20, 35, 0.28);
+  --text-secondary: rgba(17, 19, 25, 0.86);
+  --text-tertiary: rgba(17, 19, 25, 0.68);
+}
+
+[data-theme="dark"][data-increase-contrast="true"] {
+  --os-separator: rgba(255, 255, 255, 0.28);
+  --glass-border: rgba(255, 255, 255, 0.42);
+  --glass-hairline: rgba(255, 255, 255, 0.3);
+  --text-secondary: rgba(245, 246, 250, 0.88);
+  --text-tertiary: rgba(245, 246, 250, 0.72);
+}
+
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-bold-text="true"] .os-surface {
+  font-weight: 500;
+}
+
+[data-bold-text="true"] .os-surface h1,
+[data-bold-text="true"] .os-surface h2,
+[data-bold-text="true"] .os-surface h3,
+[data-bold-text="true"] .os-surface h4,
+[data-bold-text="true"] .os-surface button,
+[data-bold-text="true"] .os-surface span {
+  font-weight: 600;
+}
+
+[data-text-size="large"] .os-surface {
+  font-size: 106%;
+}
+
+[data-text-size="larger"] .os-surface {
+  font-size: 112%;
+}
+
+[data-focus-indicators="enhanced"] .os-surface :focus-visible {
+  outline: 2.5px solid var(--accent-primary) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, 0.25);
+}
+
+[data-wallpaper-tinting="false"] {
+  --glass-tinted: linear-gradient(145deg, rgba(245, 247, 250, 0.82) 0%, rgba(235, 238, 244, 0.76) 100%);
+}
+
+[data-theme="dark"][data-wallpaper-tinting="false"] {
+  --glass-tinted: linear-gradient(145deg, rgba(44, 46, 54, 0.78) 0%, rgba(32, 34, 42, 0.74) 100%);
+}

@@ -1,0 +1,85 @@
+import { Cpu, Globe, MapPin, ShieldCheck } from "lucide-react";
+import { OWNER_PROFILE } from "../../../constants/systemData";
+import { useDesktopStore } from "../../../store/desktopStore";
+import WindowFrame from "../../windows/WindowFrame";
+
+export default function AboutThisMac() {
+  const openWindow = useDesktopStore((s) => s.openWindow);
+
+  return (
+    <WindowFrame
+      windowId="aboutThisMac"
+      title="About This Mac"
+      widthClass="w-[min(92vw,340px)]"
+      initialPosition={{ top: 88, left: 160 }}
+    >
+      <div className="p-6 flex flex-col items-center text-center">
+        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#007aff] via-[#5856d6] to-[#af52de] text-white flex items-center justify-center text-[26px] font-bold shadow-lg mb-4">
+          SD
+        </div>
+
+        <h3 className="text-[20px] font-bold tracking-tight">{OWNER_PROFILE.name}</h3>
+        <p className="text-[12px] font-medium text-[#007aff] mt-0.5">
+          {OWNER_PROFILE.portfolioVersion}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+          {OWNER_PROFILE.roles.map((role) => (
+            <span
+              key={role}
+              className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-black/7 dark:bg-white/10"
+            >
+              {role}
+            </span>
+          ))}
+        </div>
+
+        <div className="w-full mt-5 pt-4 border-t border-[var(--os-separator)] space-y-2 text-[12px] text-left">
+          <div className="flex items-center justify-between gap-2">
+            <span className="opacity-60 flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5" /> System
+            </span>
+            <span className="font-medium text-right">{OWNER_PROFILE.osName}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="opacity-60 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5" /> Location
+            </span>
+            <span className="font-medium text-right">{OWNER_PROFILE.location}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="opacity-60 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5" /> Website
+            </span>
+            <span className="font-medium text-right">{OWNER_PROFILE.website}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="opacity-60 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" /> Serial
+            </span>
+            <span className="font-mono text-[11px] opacity-80">{OWNER_PROFILE.serialNumber}</span>
+          </div>
+        </div>
+
+        <div className="mt-5 flex items-center gap-2 w-full">
+          <button
+            type="button"
+            onClick={() =>
+              openWindow("systemSettings", null, { settingsTab: "about" })
+            }
+            className="flex-1 py-1.5 px-3 rounded-[8px] bg-black/8 dark:bg-white/12 hover:bg-black/14 dark:hover:bg-white/18 text-[12.5px] font-medium"
+          >
+            More Info...
+          </button>
+          <button
+            type="button"
+            onClick={() => openWindow("resume")}
+            className="flex-1 py-1.5 px-3 rounded-[8px] bg-[#007aff] text-white hover:opacity-95 text-[12.5px] font-medium"
+          >
+            View Resume
+          </button>
+        </div>
+      </div>
+    </WindowFrame>
+  );
+}

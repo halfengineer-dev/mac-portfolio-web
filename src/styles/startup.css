@@ -1,0 +1,87 @@
+/* Cinematic macOS-inspired Boot & Multilingual Welcome Styles */
+
+.startup-canvas {
+  background: radial-gradient(circle at 50% 42%, #0c1018 0%, #050609 55%, #010203 100%);
+  color: #f5f5f7;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Georama", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.startup-ambient-glow {
+  background: radial-gradient(
+    ellipse 55% 45% at 50% 48%,
+    rgba(64, 140, 255, 0.16) 0%,
+    rgba(110, 92, 230, 0.08) 42%,
+    transparent 74%
+  );
+  will-change: transform, opacity;
+}
+
+.startup-horizon-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 20%,
+    rgba(120, 185, 255, 0.72) 50%,
+    rgba(255, 255, 255, 0.18) 80%,
+    transparent 100%
+  );
+}
+
+.startup-progress-fill {
+  background: linear-gradient(90deg, #5e9eff 0%, #98c5ff 55%, #ffffff 100%);
+  box-shadow: 0 0 14px rgba(102, 168, 255, 0.65);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/* Script-specific font stacks matching macOS Tahoe Liquid Glass Hello */
+.startup-font-cursive {
+  font-family: "Playwrite US Trad", "Sacramento", "Snell Roundhand", "Brush Script MT", cursive;
+  font-weight: 400;
+}
+
+.startup-font-latin {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Georama", "Segoe UI", sans-serif;
+}
+
+.startup-font-devanagari {
+  font-family: "Noto Sans Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", "Nirmala UI", sans-serif;
+}
+
+.startup-font-gurmukhi {
+  font-family: "Noto Sans Gurmukhi", "Mukta Mahee", "Gurmukhi MN", "Gurmukhi Sangam MN", "Raavi", sans-serif;
+}
+
+.startup-font-bengali {
+  font-family: "Noto Sans Bengali", "Bangla Sangam MN", "Vrinda", sans-serif;
+}
+
+.startup-font-tamil {
+  font-family: "Noto Sans Tamil", "Tamil Sangam MN", "Latha", sans-serif;
+}
+
+.startup-font-arabic {
+  font-family: "Noto Sans Arabic", "Geeza Pro", "SF Arabic", "Tahoma", sans-serif;
+}
+
+.startup-font-hebrew {
+  font-family: "Noto Sans Hebrew", "Arial Hebrew", "Tahoma", sans-serif;
+}
+
+.startup-font-thai {
+  font-family: "Noto Sans Thai", "Thonburi", "Tahoma", sans-serif;
+}
+
+.startup-font-japanese {
+  font-family: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+}
+
+.startup-font-korean {
+  font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+.startup-font-chinese {
+  font-family: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}

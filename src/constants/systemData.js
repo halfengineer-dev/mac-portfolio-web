@@ -1,0 +1,283 @@
+export const OWNER_PROFILE = {
+  name: "Sourav Dubey",
+  role: "Full Stack Developer · App Developer · Blockchain Enthusiast",
+  roles: ["Full Stack Developer", "App Developer", "Blockchain Enthusiast"],
+  location: "Ludhiana, India",
+  timezone: "Asia/Kolkata",
+  availability: "Open to Full-Stack, Mobile & Web3 Roles",
+  portfolioVersion: "macOS Sequoia Portfolio v2.4",
+  osName: "SouravOS 15.2 (Sequoia)",
+  chip: "Apple M3 Pro (Simulated Portfolio Runtime)",
+  memory: "18 GB Unified Memory",
+  serialNumber: "SD-MBP-2026-IN",
+  email: "souravdubey.dev@gmail.com",
+  github: "https://github.com/souravdubey",
+  linkedin: "https://www.linkedin.com/in/souravdubey",
+  website: "https://souravdubey.dev",
+  latestUpdate: "Shipped hyper-realistic macOS system interface & Spotlight engine",
+  featuredProject: {
+    id: "jikeleza",
+    name: "Jikeleza",
+    tagline: "Cross-platform mobile & web mobility ecosystem built with React Native",
+    tech: ["React Native", "Expo", "TypeScript", "Node.js", "PostgreSQL"],
+  },
+};
+
+export const EXPERIENCE_ITEMS = [
+  {
+    id: "exp-1",
+    role: "Full Stack & Mobile App Developer",
+    company: "Jikeleza Mobility",
+    location: "Remote",
+    period: "2024 – Present",
+    highlights: [
+      "Architected cross-platform React Native & Expo mobile experiences with smooth 60 FPS gesture transitions.",
+      "Built scalable TypeScript/Node.js REST & real-time APIs backed by PostgreSQL and Redis.",
+      "Integrated route tracking, live booking state, and responsive web dashboards in Next.js.",
+    ],
+    tags: ["React Native", "TypeScript", "Next.js", "Node.js", "PostgreSQL"],
+  },
+  {
+    id: "exp-2",
+    role: "Blockchain & Full Stack Engineer",
+    company: "Independent & Web3 Labs",
+    location: "Ludhiana, India · Remote",
+    period: "2023 – 2024",
+    highlights: [
+      "Engineered Solidity smart contracts, ERC-20/721 tooling, and ethers.js/wagmi dApp frontends.",
+      "Delivered full-stack MERN and Next.js applications with GSAP-powered interactive interfaces.",
+      "Optimized Core Web Vitals, accessibility, and CI/CD pipelines with Docker and GitHub Actions.",
+    ],
+    tags: ["Solidity", "ethers.js", "React", "Next.js", "GSAP", "Docker"],
+  },
+  {
+    id: "exp-3",
+    role: "Frontend & App Developer",
+    company: "Freelance Studio",
+    location: "Ludhiana, India",
+    period: "2022 – 2023",
+    highlights: [
+      "Designed and shipped responsive SaaS interfaces, eCommerce storefronts, and React Native MVPs.",
+      "Collaborated directly with founders from Figma wireframes to production deployment.",
+    ],
+    tags: ["React", "React Native", "Tailwind CSS", "MongoDB"],
+  },
+];
+
+export const EDUCATION_ITEMS = [
+  {
+    id: "edu-1",
+    degree: "Bachelor of Technology in Computer Science & Engineering",
+    institution: "Punjab Technical University",
+    location: "Punjab, India",
+    period: "2020 – 2024",
+    focus: "Distributed Systems, Data Structures, Mobile Engineering & Cryptography",
+  },
+  {
+    id: "edu-2",
+    degree: "Blockchain & Smart Contract Specialization",
+    institution: "Ethereum & Web3 Developer Track",
+    location: "Online",
+    period: "2023",
+    focus: "Solidity, EVM Security Patterns, DeFi & dApp Architecture",
+  },
+];
+
+export const SIMULATED_WIFI_NETWORKS = [
+  { id: "sourav-5g", name: "Sourav-5G", secured: true, strength: 3, band: "5 GHz" },
+  { id: "studio-mesh", name: "Ludhiana-Fiber-Pro", secured: true, strength: 3, band: "6 GHz" },
+  { id: "dev-lab", name: "Web3-Lab-Guest", secured: true, strength: 2, band: "2.4 GHz" },
+  { id: "coffee-spot", name: "Cafe-Public-WiFi", secured: false, strength: 1, band: "2.4 GHz" },
+];
+
+export const INITIAL_BLUETOOTH_DEVICES = [
+  { id: "airpods", name: "AirPods Pro (Sourav)", type: "audio", battery: 88, connected: true },
+  { id: "keyboard", name: "Keychron K2 Pro", type: "keyboard", battery: 74, connected: true },
+  { id: "mouse", name: "Logitech MX Master 3S", type: "mouse", battery: 91, connected: false },
+  { id: "ipad", name: "iPad Air", type: "tablet", battery: 65, connected: false },
+];
+
+export const WORLD_CLOCK_CITIES = [
+  { id: "ludhiana", city: "Ludhiana", country: "India", timezone: "Asia/Kolkata" },
+  { id: "london", city: "London", country: "UK", timezone: "Europe/London" },
+  { id: "sf", city: "San Francisco", country: "USA", timezone: "America/Los_Angeles" },
+  { id: "tokyo", city: "Tokyo", country: "Japan", timezone: "Asia/Tokyo" },
+];
+
+// Configured portfolio milestones only (never invented personal events)
+export const CONFIGURED_PORTFOLIO_EVENTS = [
+  {
+    id: "evt-os-launch",
+    date: "2026-12-08",
+    time: "All Day",
+    title: "macOS Portfolio OS v2.4 Release",
+    category: "Portfolio Update",
+    description: "Launched interactive Sequoia-inspired Menu Bar, Notification Center, Control Center, and Spotlight Search.",
+    targetWindow: "aboutThisMac",
+  },
+  {
+    id: "evt-jikeleza",
+    date: "2026-12-12",
+    time: "18:00 IST",
+    title: "Jikeleza React Native Architecture Case Study",
+    category: "Project Milestone",
+    description: "Publishing mobile performance breakdown and offline-first sync architecture notes.",
+    targetWindow: "finder",
+  },
+  {
+    id: "evt-web3-audit",
+    date: "2026-12-18",
+    time: "15:00 IST",
+    title: "ChainVault Smart Contract v2 Demo",
+    category: "Project Launch",
+    description: "Interactive EVM wallet & contract explorer demo added to Portfolio.",
+    targetWindow: "safari",
+  },
+];
+
+// Static demonstration weather state for Ludhiana, India (never randomly generated)
+export const DEMO_WEATHER_DATA = {
+  location: "Ludhiana, IN",
+  timezone: "Asia/Kolkata",
+  isDemo: true,
+  sourceLabel: "Demo Snapshot",
+  tempC: 19,
+  highC: 22,
+  lowC: 9,
+  condition: "Clear & Crisp",
+  icon: "sun",
+  humidity: "48%",
+  windKmh: 8,
+  forecast: [
+    { day: "Tue", highC: 22, lowC: 9, icon: "sun", label: "Clear" },
+    { day: "Wed", highC: 21, lowC: 10, icon: "partly-cloudy", label: "Sunny" },
+    { day: "Thu", highC: 20, lowC: 9, icon: "cloud", label: "Breezy" },
+    { day: "Fri", highC: 22, lowC: 11, icon: "sun", label: "Clear" },
+  ],
+};
+
+export const APP_STORE_ITEMS = [
+  {
+    id: "jikeleza",
+    name: "Jikeleza Mobile",
+    category: "iOS & Android Preview",
+    subtitle: "Interactive Ride-Hailing Emulator (Passenger & Driver)",
+    version: "1.4.10",
+    rating: "5.0",
+    icon: "/images/apps/jikeleza/app-icon.png",
+    installed: true,
+  },
+  {
+    id: "swairaj",
+    name: "Swairaj — Ek Pehal",
+    category: "iOS & Android Preview",
+    subtitle: "Interactive Civic Engagement & Governance Emulator",
+    version: "1.0.3",
+    rating: "5.0",
+    icon: "/images/apps/swairaj/app-icon.png",
+    installed: true,
+  },
+  {
+    id: "finder",
+    name: "Portfolio Finder",
+    category: "Core App",
+    subtitle: "Browse Projects, Jikeleza, Bio & Resume",
+    version: "2.4",
+    rating: "5.0",
+    icon: "/images/finder.png",
+    installed: true,
+  },
+  {
+    id: "terminal",
+    name: "Dev Terminal",
+    category: "Engineering",
+    subtitle: "Tech Stack, React Native, Full Stack & Experience",
+    version: "2.1",
+    rating: "4.9",
+    icon: "/images/terminal.png",
+    installed: true,
+  },
+  {
+    id: "calendar",
+    name: "Calendar",
+    category: "Productivity",
+    subtitle: "Day, Week, Month & Year Views, Recurring Events & Reminders",
+    version: "26.5",
+    rating: "5.0",
+    icon: "/images/clock.png",
+    installed: true,
+  },
+  {
+    id: "weather",
+    name: "Weather",
+    category: "Utilities",
+    subtitle: "Live Forecasts, Air Quality, Wind Compass & 10-Day Outlook",
+    version: "26.5",
+    rating: "5.0",
+    icon: "/images/weather-night.png",
+    installed: true,
+  },
+  {
+    id: "music",
+    name: "Music",
+    category: "Entertainment",
+    subtitle: "Local Music Library, Playlists, Queue, Lyrics & Mini Player",
+    version: "26.5",
+    rating: "5.0",
+    icon: "/images/gal4.png",
+    installed: true,
+  },
+  {
+    id: "safari",
+    name: "Portfolio Safari",
+    category: "Articles & Web",
+    subtitle: "Engineering Essays, Web3 & Three.js Notes",
+    version: "18.2",
+    rating: "4.8",
+    icon: "/images/safari.png",
+    installed: true,
+  },
+  {
+    id: "photos",
+    name: "Work Gallery",
+    category: "Showcase",
+    subtitle: "UI Snapshots & Product Visuals",
+    version: "1.8",
+    rating: "4.9",
+    icon: "/images/photos.png",
+    installed: true,
+  },
+  {
+    id: "resume",
+    name: "Resume Viewer",
+    category: "Credentials",
+    subtitle: "Interactive CV & PDF Download",
+    version: "2026.1",
+    rating: "5.0",
+    icon: "/images/pdf.png",
+    installed: true,
+  },
+  {
+    id: "contact",
+    name: "Connect & Socials",
+    category: "Communication",
+    subtitle: "GitHub, LinkedIn, Email & Direct Links",
+    version: "1.5",
+    rating: "5.0",
+    icon: "/images/contact.png",
+    installed: true,
+  },
+];
+
+export const KEYBOARD_SHORTCUTS_LIST = [
+  { keys: "⌘ K", description: "Open Spotlight Search" },
+  { keys: "⌘ ,", description: "Open System Settings" },
+  { keys: "⌘ ⇧ N", description: "New Finder Window" },
+  { keys: "⌘ W", description: "Close Active Window" },
+  { keys: "⌘ M", description: "Minimize Active Window" },
+  { keys: "⌘ 1", description: "Go to Home / Desktop" },
+  { keys: "⌘ 2", description: "Go to About Me" },
+  { keys: "⌘ 3", description: "Go to Projects" },
+  { keys: "⌘ 4", description: "Open Skills & Experience" },
+  { keys: "Esc", description: "Close Active Menu or Overlay" },
+];

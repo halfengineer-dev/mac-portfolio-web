@@ -1,0 +1,446 @@
+import { blogPosts, locations, socials, techStack } from "#constants";
+import {
+  EDUCATION_ITEMS,
+  EXPERIENCE_ITEMS,
+  OWNER_PROFILE,
+} from "../../../constants/systemData";
+import { useCalendarStore } from "../../../applications/calendar/store/calendarStore";
+import { useMusicStore } from "../../../applications/music/store/musicStore";
+import { portfolioResources } from "../../../applications/safari/config/portfolioResources";
+import { SIDEBAR_GROUPS } from "../../../applications/settings/config/settingsConfig";
+
+export function buildSpotlightIndex(store) {
+  const items = [];
+  const cats = store.spotlightCategories || {};
+  const isCatEnabled = (cat) => cats[cat] !== false;
+
+  // 1. Projects from WORK_LOCATION (Jikeleza, ChainVault, AI Resume Analyzer)
+  locations.work.children.forEach((project) => {
+    items.push({
+      id: `project-${project.id}`,
+      category: "Projects",
+      title: project.name,
+      subtitle: project.summary || "Portfolio Project",
+      keywords: [
+        project.name,
+        project.summary || "",
+        ...(project.techStack || []),
+        "project",
+        "work",
+      ].join(" "),
+      icon: project.icon,
+      meta: (project.techStack || []).slice(0, 3).join(" · "),
+      preview: {
+        heading: project.name,
+        badge: "Project",
+        description: project.summary,
+        tags: project.techStack || [],
+      },
+      action: () =>
+        store.openWindow("finder", null, {
+          finderLocation: "work",
+          finderFolderId: project.id,
+          recentLabel: project.name,
+        }),
+    });
+  });
+
+  // 2. Skills (React Native, TypeScript, Solidity, etc.)
+  techStack.forEach((group) => {
+    group.items.forEach((skill) => {
+      items.push({
+        id: `skill-${group.category}-${skill}`,
+        category: "Skills",
+        title: skill,
+        subtitle: `${group.category} Stack`,
+        keywords: `${skill} ${group.category} tech stack skills`,
+        icon: "/images/terminal.png",
+        meta: group.category,
+        preview: {
+          heading: skill,
+          badge: `${group.category} Skill`,
+          description: `Core ${group.category.toLowerCase()} technology used across Sourav Dubey's production apps and portfolio systems.`,
+          tags: group.items,
+        },
+        action: () =>
+          store.openWindow("terminal", null, {
+            terminalTab: "skills",
+            recentLabel: `Skill: ${skill}`,
+          }),
+      });
+    });
+  });
+
+  // 3. Experience
+  EXPERIENCE_ITEMS.forEach((exp) => {
+    items.push({
+      id: exp.id,
+      category: "Experience",
+      title: `${exp.role} — ${exp.company}`,
+      subtitle: `${exp.period} · ${exp.location}`,
+      keywords: `${exp.role} ${exp.company} ${exp.tags.join(" ")} experience work history`,
+      icon: "/images/terminal.png",
+      meta: exp.period,
+      preview: {
+        heading: exp.role,
+        badge: exp.company,
+        description: exp.highlights[0],
+        tags: exp.tags,
+      },
+      action: () =>
+        store.openWindow("terminal", null, {
+          terminalTab: "experience",
+          recentLabel: "Experience",
+        }),
+    });
+  });
+
+  // 4. Education
+  EDUCATION_ITEMS.forEach((edu) => {
+    items.push({
+      id: edu.id,
+      category: "Education",
+      title: edu.degree,
+      subtitle: `${edu.institution} · ${edu.period}`,
+      keywords: `${edu.degree} ${edu.institution} ${edu.focus} education degree university`,
+      icon: "/images/finder.png",
+      meta: edu.period,
+      preview: {
+        heading: edu.degree,
+        badge: edu.institution,
+        description: edu.focus,
+        tags: [edu.location, edu.period],
+      },
+      action: () =>
+        store.openWindow("terminal", null, {
+          terminalTab: "education",
+          recentLabel: "Education",
+        }),
+    });
+  });
+
+  // 5. About Me, Resume, Contact, Articles, Gallery
+  items.push(
+    {
+      id: "section-about",
+      category: "About Me",
+      title: `About ${OWNER_PROFILE.name}`,
+      subtitle: OWNER_PROFILE.role,
+      keywords: `${OWNER_PROFILE.name} about me bio ludhiana full stack app developer blockchain`,
+      icon: "/images/finder.png",
+      meta: OWNER_PROFILE.location,
+      preview: {
+        heading: OWNER_PROFILE.name,
+        badge: "Developer Bio",
+        description: `${OWNER_PROFILE.role} based in ${OWNER_PROFILE.location}.`,
+        tags: OWNER_PROFILE.roles,
+      },
+      action: () =>
+        store.openWindow("finder", null, {
+          finderLocation: "about",
+          finderFolderId: null,
+          recentLabel: "About Me",
+        }),
+    },
+    {
+      id: "section-resume",
+      category: "Resume",
+      title: "Sourav_Dubey_Resume.pdf",
+      subtitle: "Curriculum Vitae & PDF Download",
+      keywords: "resume cv pdf experience education download",
+      icon: "/images/pdf.png",
+      meta: "PDF",
+      preview: {
+        heading: "Resume — Sourav Dubey",
+        badge: "Document",
+        description: "Interactive resume preview and downloadable PDF.",
+        tags: ["Full Stack", "React Native", "Blockchain"],
+      },
+      action: () => store.openWindow("resume"),
+    },
+    {
+      id: "section-contact",
+      category: "Contact",
+      title: "Contact & Social Profiles",
+      subtitle: `${OWNER_PROFILE.email} · GitHub · LinkedIn`,
+      keywords: "contact email github linkedin twitter hire reach out",
+      icon: "/images/contact.png",
+      meta: "App",
+      preview: {
+        heading: "Get in Touch",
+        badge: "Contacts",
+        description: OWNER_PROFILE.availability,
+        tags: socials.map((s) => s.text),
+      },
+      action: () => store.openWindow("contact"),
+    },
+    {
+      id: "section-articles",
+      category: "Articles",
+      title: "Engineering Articles (Safari)",
+      subtitle: blogPosts[0].title,
+      keywords: "safari articles blog jikeleza react native solidity gsap",
+      icon: "/images/safari.png",
+      meta: `${blogPosts.length} posts`,
+      preview: {
+        heading: "Engineering Blog",
+        badge: "Safari",
+        description: blogPosts[0].summary,
+        tags: ["React Native", "Web3", "GSAP"],
+      },
+      action: () =>
+        store.openWindow("safari", { url: "portfolio://articles", newTab: true }),
+    },
+    {
+      id: "app-safari-browser",
+      category: "Applications",
+      title: "Safari Browser",
+      subtitle: "Search the Web, Browse Projects & Open Resume PDF",
+      keywords: "safari browser web search tabs bookmarks history private",
+      icon: "/images/safari.png",
+      meta: "App",
+      preview: {
+        heading: "Safari (macOS Tahoe)",
+        badge: "Web Browser",
+        description:
+          "Multi-tab Safari browser with real web search, bookmarks, reading list, history, private mode, and inline Resume PDF viewer.",
+        tags: ["Web Search", "Tabs", "Resume PDF", "Private Mode"],
+      },
+      action: () => store.openWindow("safari"),
+    },
+    {
+      id: "safari-resume-pdf",
+      category: "Resume",
+      title: "Open Resume in Safari",
+      subtitle: "Sourav Dubey — Resume PDF Viewer",
+      keywords: "safari resume cv pdf view print download",
+      icon: "/images/pdf.png",
+      meta: "Safari",
+      preview: {
+        heading: "Resume in Safari",
+        badge: "PDF Viewer",
+        description: "Open Sourav's PDF resume directly inside Safari with zoom, page controls, print, and download.",
+        tags: ["Resume", "PDF", "Safari"],
+      },
+      action: () =>
+        store.openWindow("safari", { url: "portfolio://resume", newTab: true }),
+    },
+    ...portfolioResources.projects.map((proj) => ({
+      id: `safari-proj-${proj.id}`,
+      category: "Safari Projects",
+      title: `${proj.title} (Open in Safari)`,
+      subtitle: `${proj.category} · ${proj.summary}`,
+      keywords: `${proj.title} ${proj.category} ${proj.techStack.join(" ")} safari project`,
+      icon: "/images/safari.png",
+      meta: proj.category,
+      preview: {
+        heading: proj.title,
+        badge: `Safari · ${proj.category}`,
+        description: proj.summary,
+        tags: proj.techStack,
+      },
+      action: () =>
+        store.openWindow("safari", {
+          url: proj.liveUrl || proj.internalUrl,
+          newTab: true,
+        }),
+    })),
+    {
+      id: "section-gallery",
+      category: "Applications",
+      title: "Work Gallery (Photos)",
+      subtitle: "UI snapshots & product showcase",
+      keywords: "photos gallery images screenshots design ui",
+      icon: "/images/photos.png",
+      meta: "Photos",
+      preview: {
+        heading: "Work Gallery",
+        badge: "Photos",
+        description: "Visual highlights from mobile, Web3, and web projects.",
+        tags: ["UI/UX", "Mobile", "Web3"],
+      },
+      action: () => store.openWindow("photos"),
+    },
+    {
+      id: "app-jikeleza-mobile",
+      category: "Applications",
+      title: "Jikeleza (Mobile Emulator)",
+      subtitle: "Interactive Ride-Hailing App Preview (Passenger & Driver)",
+      keywords: "jikeleza mobile app ride hailing emulator iphone android passenger driver map",
+      icon: "/images/apps/jikeleza/app-icon.png",
+      meta: "Mobile App",
+      preview: {
+        heading: "Jikeleza Mobile Preview",
+        badge: "Mobile Emulator",
+        description:
+          "Launch Jikeleza in a realistic iPhone/Android frame with interactive South Africa map, fare calculator, ride tracking, wallet, and driver mode.",
+        tags: ["React Native", "Ride-Hailing", "Map", "Demo Mode"],
+      },
+      action: () => store.openWindow("jikeleza"),
+    },
+    {
+      id: "app-swairaj-mobile",
+      category: "Applications",
+      title: "Swairaj — Ek Pehal (Mobile Emulator)",
+      subtitle: "Interactive Civic Engagement & Governance App Preview",
+      keywords: "swairaj ek pehal civic engagement governance feed polls mobile emulator iphone android",
+      icon: "/images/apps/swairaj/app-icon.png",
+      meta: "Mobile App",
+      preview: {
+        heading: "Swairaj — Ek Pehal Preview",
+        badge: "Mobile Emulator",
+        description:
+          "Launch Ek Pehal in a realistic smartphone frame with civic feed, polls, governance accountability, search, and demo reporting workflows.",
+        tags: ["React Native", "Civic Tech", "Governance", "Demo Mode"],
+      },
+      action: () => store.openWindow("swairaj"),
+    },
+    {
+      id: "app-calendar",
+      category: "Applications",
+      title: "Calendar",
+      subtitle: "Events, Schedules, Reminders & Recurring Tasks",
+      keywords: "calendar events schedule agenda reminders month week day year",
+      icon: "/images/clock.png",
+      meta: "App",
+      preview: {
+        heading: "macOS Calendar",
+        badge: "Applications",
+        description: "Full Day, Week, Month, and Year views with recurring events, reminders, and custom calendars.",
+        tags: ["Schedule", "Events", "Reminders"],
+      },
+      action: () => store.openWindow("calendar"),
+    },
+    {
+      id: "app-weather",
+      category: "Applications",
+      title: "Weather",
+      subtitle: "Live Forecasts, Air Quality, 10-Day Outlook, Wind & Weather Map",
+      keywords: "weather forecast temperature rain wind air quality aqi uv sunrise sunset moon map",
+      icon: "/images/weather-night.png",
+      meta: "App",
+      preview: {
+        heading: "macOS Tahoe Weather",
+        badge: "Applications",
+        description:
+          "Live weather conditions, worldwide city search, 24-hour & 10-day forecasts, air quality index, wind compass, moon phases, and interactive map.",
+        tags: ["Live Forecast", "Air Quality", "10-Day", "World Cities"],
+      },
+      action: () => store.openWindow("weather"),
+    },
+    {
+      id: "app-music",
+      category: "Applications",
+      title: "Music",
+      subtitle: "Local Library, Albums, Artists, Playlists, Queue, Lyrics & Mini Player",
+      keywords: "music audio songs albums artists playlists queue lyrics player apple music",
+      icon: "/images/gal4.png",
+      meta: "App",
+      preview: {
+        heading: "macOS Tahoe Music",
+        badge: "Applications",
+        description:
+          "Full-featured Apple Music experience powered by your local music directory with playlists, queue, synced lyrics, and persistent mini-player.",
+        tags: ["Songs", "Albums", "Playlists", "Lyrics", "Mini Player"],
+      },
+      action: () => store.openWindow("music"),
+    },
+    ...useMusicStore.getState().songs.slice(0, 20).map((song) => ({
+      id: `music-song-${song.id}`,
+      category: "Music",
+      title: song.title,
+      subtitle: `${song.artist} · ${song.album}`,
+      keywords: `${song.title} ${song.artist} ${song.album} ${song.genre} song track music`,
+      icon: song.cover || "/images/gal4.png",
+      meta: "Song",
+      preview: {
+        heading: song.title,
+        badge: song.genre || "Music",
+        description: `${song.artist} — ${song.album}`,
+        tags: [song.artist, song.album, song.genre].filter(Boolean),
+      },
+      action: () => {
+        store.openWindow("music");
+        useMusicStore.getState().playTrack(song.id);
+      },
+    })),
+    ...useCalendarStore.getState().events.slice(0, 12).map((evt) => ({
+      id: `cal-evt-${evt.id}`,
+      category: "Calendar Events",
+      title: evt.title,
+      subtitle: `${evt.startDate}${evt.location ? ` · ${evt.location}` : ""}`,
+      keywords: `${evt.title} ${evt.location || ""} ${evt.notes || ""} calendar event`,
+      icon: "/images/clock.png",
+      meta: evt.isAllDay ? "All Day" : evt.startTime,
+      preview: {
+        heading: evt.title,
+        badge: "Calendar Event",
+        description: evt.notes || `${evt.startDate} ${evt.isAllDay ? "All Day" : evt.startTime}`,
+        tags: [evt.startDate, evt.isAllDay ? "All Day" : evt.startTime],
+      },
+      action: () => {
+        const cal = useCalendarStore.getState();
+        cal.setSelectedDate(evt.startDate);
+        cal.setViewMode("day");
+        store.openWindow("calendar");
+      },
+    })),
+    {
+      id: "system-settings",
+      category: "System",
+      title: "System Settings",
+      subtitle: "General, Appearance, Wallpaper, Dock, Menu Bar & Privacy",
+      keywords: "settings preferences theme dark light night shift clock wallpaper dock",
+      icon: "/images/settings-dock.png",
+      meta: "System",
+      preview: {
+        heading: "System Settings",
+        badge: "Preferences",
+        description: "Configure appearance, wallpaper, Dock, Menu Bar, accessibility, notifications, and portfolio details.",
+        tags: ["General", "Appearance", "Wallpaper", "Dock"],
+      },
+      action: () => store.openWindow("systemSettings", null, { settingsTab: "general" }),
+    },
+    ...SIDEBAR_GROUPS.flatMap((group) =>
+      group.items.map((cat) => ({
+        id: `system-settings-${cat.id}`,
+        category: "System",
+        title: `${cat.label} Settings`,
+        subtitle: cat.subtitle,
+        keywords: `settings ${cat.label} ${cat.subtitle}`,
+        icon: "/images/settings-dock.png",
+        meta: "Settings",
+        preview: {
+          heading: cat.label,
+          badge: "System Settings",
+          description: cat.subtitle,
+          tags: ["System Settings", group.label],
+        },
+        action: () => store.openWindow("systemSettings", null, { settingsTab: cat.id }),
+      }))
+    ),
+    {
+      id: "system-about",
+      category: "System",
+      title: "About This Mac",
+      subtitle: `${OWNER_PROFILE.name} · ${OWNER_PROFILE.portfolioVersion}`,
+      keywords: "about this mac system specs sourav os version",
+      icon: "/images/finder.png",
+      meta: "System",
+      preview: {
+        heading: OWNER_PROFILE.osName,
+        badge: "System Info",
+        description: OWNER_PROFILE.role,
+        tags: [OWNER_PROFILE.location, OWNER_PROFILE.portfolioVersion],
+      },
+      action: () => store.openWindow("aboutThisMac"),
+    }
+  );
+
+  return items.filter((item) => {
+    if (item.category === "About Me" || item.category === "Resume" || item.category === "Contact" || item.category === "Articles") {
+      return isCatEnabled("Applications");
+    }
+    return isCatEnabled(item.category);
+  });
+}

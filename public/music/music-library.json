@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-08T15:34:51.546Z",
+  "songs": [
+    {
+      "id": "song-glass-circuit",
+      "title": "Glass Circuit",
+      "artist": "Sourav Dubey",
+      "album": "Tahoe Sessions",
+      "genre": "Ambient Electronic",
+      "year": 2026,
+      "duration": 26,
+      "src": "/music/songs/glass-circuit.mp3",
+      "cover": "/music/covers/glass-circuit.jpg",
+      "artistImage": "/music/artists/sourav-dubey.jpg",
+      "lyrics": "/music/lyrics/glass-circuit.lrc",
+      "favorite": false,
+      "addedAt": "2026-12-08T15:34:27.966Z"
+    },
+    {
+      "id": "song-ludhiana-rain",
+      "title": "Ludhiana Rain",
+      "artist": "Studio Echo",
+      "album": "Monsoon Sketches",
+      "genre": "Lo-Fi Chill",
+      "year": 2025,
+      "duration": 24,
+      "src": "/music/songs/ludhiana-rain.mp3",
+      "cover": "/music/covers/ludhiana-rain.jpg",
+      "artistImage": null,
+      "lyrics": null,
+      "favorite": false,
+      "addedAt": "2026-12-08T15:34:29.026Z"
+    },
+    {
+      "id": "song-midnight-horizon",
+      "title": "Midnight Horizon",
+      "artist": "Sourav Dubey",
+      "album": "Tahoe Sessions",
+      "genre": "Ambient Electronic",
+      "year": 2026,
+      "duration": 30,
+      "src": "/music/songs/midnight-horizon.mp3",
+      "cover": "/music/covers/midnight-horizon.jpg",
+      "artistImage": "/music/artists/sourav-dubey.jpg",
+      "lyrics": "/music/lyrics/midnight-horizon.lrc",
+      "favorite": false,
+      "addedAt": "2026-12-08T15:34:26.996Z"
+    },
+    {
+      "id": "song-orbital-drift",
+      "title": "Orbital Drift",
+      "artist": "Studio Echo",
+      "album": "Deep Focus Vol. 1",
+      "genre": "Instrumental",
+      "year": 2025,
+      "duration": 22,
+      "src": "/music/songs/orbital-drift.mp3",
+      "cover": null,
+      "artistImage": null,
+      "lyrics": null,
+      "favorite": false,
+      "addedAt": "2026-12-08T15:34:29.990Z"
+    }
+  ]
+}
