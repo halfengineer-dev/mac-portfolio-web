@@ -88,16 +88,40 @@ export default function EmulatorToolbar({
         </div>
 
         {/* Device Switcher Pill */}
-        <div className="flex items-center gap-1.5 z-10">
-          <button
-            type="button"
-            onClick={onToggleDeviceProfile}
-            title="Switch between iPhone and Android device frame"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-black/[0.06] dark:bg-white/[0.1] hover:bg-black/[0.11] dark:hover:bg-white/[0.16] transition-colors"
+        <div className="flex items-center gap-1 z-10">
+          <div
+            role="group"
+            aria-label="Device Frame Switcher"
+            className="inline-flex items-center p-0.5 rounded-full bg-black/[0.06] dark:bg-white/[0.09] border border-black/[0.05] dark:border-white/[0.08]"
           >
-            <Smartphone className="w-3 h-3" />
-            <span>{deviceProfile === "iphone" ? "iPhone" : "Android"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => deviceProfile !== "iphone" && onToggleDeviceProfile?.()}
+              aria-pressed={deviceProfile === "iphone"}
+              title="Preview in iPhone 16 Pro frame"
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
+                deviceProfile === "iphone"
+                  ? "bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-600 dark:text-white/65 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Smartphone className="w-3 h-3" />
+              <span>iPhone</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => deviceProfile !== "android" && onToggleDeviceProfile?.()}
+              aria-pressed={deviceProfile === "android"}
+              title="Switch to Android Studio Emulator"
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
+                deviceProfile === "android"
+                  ? "bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-xs"
+                  : "text-slate-600 dark:text-white/65 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <span>Android</span>
+            </button>
+          </div>
         </div>
       </div>
 
