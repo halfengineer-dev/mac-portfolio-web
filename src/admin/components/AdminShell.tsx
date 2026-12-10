@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AppWindow,
+  Bell,
   Briefcase,
   Compass,
   Eye,
@@ -13,6 +14,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   Loader2,
   LogOut,
   Mail,
@@ -28,6 +30,7 @@ import {
   Sparkles,
   Sun,
   User,
+  UserCheck,
   X,
 } from "lucide-react";
 import {
@@ -64,15 +67,20 @@ const DockSection = lazy(() => import("../sections/DockSection"));
 const MusicSection = lazy(() => import("../sections/MusicSection"));
 const SafariLinksSection = lazy(() => import("../sections/SafariLinksSection"));
 const DesktopSettingsSection = lazy(() => import("../sections/DesktopSettingsSection"));
+const LaunchpadSection = lazy(() => import("../sections/LaunchpadSection"));
 const ContactSocialSection = lazy(() => import("../sections/ContactSocialSection"));
 const SeoSection = lazy(() => import("../sections/SeoSection"));
 const AppearanceSection = lazy(() => import("../sections/AppearanceSection"));
 const MediaLibrarySection = lazy(() => import("../sections/MediaLibrarySection"));
 const SecuritySection = lazy(() => import("../sections/SecuritySection"));
 const ActivityLogSection = lazy(() => import("../sections/ActivityLogSection"));
+const RecruiterModeSection = lazy(() => import("../sections/RecruiterModeSection"));
+const PortfolioMomentsSection = lazy(() => import("../sections/PortfolioMomentsSection"));
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "recruiter", label: "Recruiter Mode", icon: UserCheck },
+  { id: "moments", label: "Portfolio Moments", icon: Bell },
   { id: "profile", label: "Personal Profile", icon: User },
   { id: "about", label: "About Me", icon: Sparkles },
   { id: "experience", label: "Experience", icon: Briefcase },
@@ -86,6 +94,7 @@ const NAV_ITEMS = [
   { id: "music", label: "Music Library", icon: Music },
   { id: "safari", label: "Safari", icon: Compass },
   { id: "desktop", label: "Desktop Settings", icon: Monitor },
+  { id: "launchpad", label: "Launchpad", icon: LayoutGrid },
   { id: "contact", label: "Contact & Social", icon: Mail },
   { id: "seo", label: "SEO", icon: Globe },
   { id: "appearance", label: "Appearance", icon: Palette },
@@ -332,6 +341,22 @@ export default function AdminShell({
                 onPublish={() => setPublishModalOpen(true)}
               />
             )}
+            {section === "recruiter" && (
+              <RecruiterModeSection
+                draft={draft}
+                resumes={resumes}
+                onNavigate={setSection}
+                onSaved={onReload}
+                onToast={showToast}
+              />
+            )}
+            {section === "moments" && (
+              <PortfolioMomentsSection
+                draft={draft}
+                onSaved={onReload}
+                onToast={showToast}
+              />
+            )}
             {section === "profile" && (
               <ProfileSection
                 initialProfile={draft.profile}
@@ -403,6 +428,14 @@ export default function AdminShell({
             {section === "desktop" && (
               <DesktopSettingsSection
                 initialConfig={draft.desktopConfig}
+                initialLaunchpad={draft.launchpad}
+                onSaved={onReload}
+                onToast={showToast}
+              />
+            )}
+            {section === "launchpad" && (
+              <LaunchpadSection
+                initialConfig={draft.launchpad}
                 onSaved={onReload}
                 onToast={showToast}
               />

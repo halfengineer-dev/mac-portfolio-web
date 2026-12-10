@@ -33,6 +33,9 @@ export default function TerminalWindow() {
   const terminalLaunchTrigger = useDesktopStore((s) => s.terminalLaunchTrigger);
   const terminalPendingCommand = useDesktopStore((s) => s.terminalPendingCommand);
   const clearTerminalPendingCommand = useDesktopStore((s) => s.clearTerminalPendingCommand);
+  const terminalDraftTrigger = useDesktopStore((s) => s.terminalDraftTrigger);
+  const terminalDraftCommand = useDesktopStore((s) => s.terminalDraftCommand);
+  const clearTerminalDraftCommand = useDesktopStore((s) => s.clearTerminalDraftCommand);
   const terminalTab = useDesktopStore((s) => s.terminalTab);
   const clearWholeDesktop = useDesktopStore((s) => s.clearWholeDesktop);
   const restoreDefaultDesktop = useDesktopStore((s) => s.restoreDefaultDesktop);
@@ -112,6 +115,7 @@ export default function TerminalWindow() {
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef(null);
   const lastHandledTriggerRef = useRef(0);
+  const lastHandledDraftTriggerRef = useRef(0);
   const [mobileViewportHeight, setMobileViewportHeight] = useState(null);
 
   useEffect(() => {
@@ -155,6 +159,21 @@ export default function TerminalWindow() {
       runCommand(activeTab.id, cmdToRun);
     }
   }, [terminalLaunchTrigger, terminalPendingCommand, terminalTab, activeTab, runCommand, clearTerminalPendingCommand]);
+
+  // Insert suggested command into Terminal input without executing automatically
+  useEffect(() => {
+    if (!terminalDraftTrigger || terminalDraftTrigger === lastHandledDraftTriggerRef.current) return;
+    lastHandledDraftTriggerRef.current = terminalDraftTrigger;
+    if (activeTab && terminalDraftCommand) {
+      const cmd = terminalDraftCommand;
+      const tabId = activeTab.id;
+      clearTerminalDraftCommand();
+      requestAnimationFrame(() => {
+        setInputsByTab((prev) => ({ ...prev, [tabId]: cmd }));
+        inputRef.current?.focus();
+      });
+    }
+  }, [terminalDraftTrigger, terminalDraftCommand, activeTab, clearTerminalDraftCommand]);
 
   const handleSubmit = useCallback(() => {
     if (!activeTab) return;

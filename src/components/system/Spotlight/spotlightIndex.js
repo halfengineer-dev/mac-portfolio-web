@@ -24,6 +24,48 @@ export function buildSpotlightIndex(store) {
       ? cms.socialLinks.map((s) => ({ id: s.id, text: s.label || s.text || s.platform }))
       : socials;
 
+  const recruiterEnabled = cms?.recruiterMode?.enabled !== false || Boolean(cms?.isPreview);
+  if (recruiterEnabled) {
+    items.push(
+      {
+        id: "recruiter-mode-main",
+        category: "Recruiter Mode",
+        title: "Recruiter Mode",
+        subtitle: "Focused Professional Profile · Experience · Projects · Resume · Hire Sourav",
+        keywords:
+          "recruiter mode professional profile resume hire sourav cv overview experience projects skills contact",
+        icon: res.owner.avatar || "/images/profile.png",
+        meta: "⌥⇧R",
+        preview: {
+          heading: `${res.owner.name} — Recruiter Mode`,
+          badge: "Professional Workspace",
+          description:
+            cms?.recruiterMode?.headline ||
+            res.owner.role ||
+            "Full Stack Developer · App Developer · Blockchain Enthusiast",
+          tags: ["Professional Profile", "Resume", "Projects", "Experience"],
+        },
+        action: () => store.enterRecruiterMode({ source: "spotlight" }),
+      },
+      {
+        id: "recruiter-mode-profile",
+        category: "Recruiter Mode",
+        title: "Professional Profile — Sourav Dubey",
+        subtitle: "Open Recruiter Mode (/recruiter)",
+        keywords: "professional profile recruiter mode hire sourav overview",
+        icon: "/images/contact.png",
+        meta: "Profile",
+        preview: {
+          heading: "Professional Profile",
+          badge: "Recruiter Mode",
+          description: cms?.recruiterMode?.summary || res.owner.role,
+          tags: res.owner.roles,
+        },
+        action: () => store.enterRecruiterMode({ source: "spotlight-profile" }),
+      }
+    );
+  }
+
   // 1. Projects from Finder / CMS
   (liveLocations.work?.children || [])
     .filter((c) => c.kind === "folder")
@@ -453,6 +495,22 @@ export function buildSpotlightIndex(store) {
       }))
     ),
     {
+      id: "system-launchpad",
+      category: "Applications",
+      title: "Launchpad",
+      subtitle: "Full-Screen Application Launcher & Folders",
+      keywords: "launchpad apps launcher grid applications discover open",
+      icon: "/images/appstore-dock.png",
+      meta: "System",
+      preview: {
+        heading: "Launchpad",
+        badge: "Application Launcher",
+        description: "Open all portfolio apps, mobile previews, and curated project folders in full-screen macOS Tahoe Launchpad.",
+        tags: ["Apps", "Search", "Folders"],
+      },
+      action: () => store.openLaunchpad(),
+    },
+    {
       id: "system-about",
       category: "System",
       title: "About This Mac",
@@ -500,7 +558,13 @@ export function buildSpotlightIndex(store) {
   );
 
   return items.filter((item) => {
-    if (item.category === "About Me" || item.category === "Resume" || item.category === "Contact" || item.category === "Articles") {
+    if (
+      item.category === "Recruiter Mode" ||
+      item.category === "About Me" ||
+      item.category === "Resume" ||
+      item.category === "Contact" ||
+      item.category === "Articles"
+    ) {
       return isCatEnabled("Applications");
     }
     return isCatEnabled(item.category);

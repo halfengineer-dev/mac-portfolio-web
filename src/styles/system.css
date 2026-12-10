@@ -52,6 +52,9 @@
   --menubar-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
   --menubar-hover: rgba(255, 255, 255, 0.22);
   --menubar-active: rgba(255, 255, 255, 0.32);
+  --menubar-pill-bg: rgba(255, 255, 255, 0.16);
+  --menubar-pill-hover: rgba(255, 255, 255, 0.26);
+  --menubar-pill-border: rgba(255, 255, 255, 0.25);
 
   /* Compatibility Aliases */
   --os-text-primary: var(--text-primary);
@@ -110,6 +113,9 @@
   --menubar-text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
   --menubar-hover: rgba(255, 255, 255, 0.16);
   --menubar-active: rgba(255, 255, 255, 0.24);
+  --menubar-pill-bg: rgba(255, 255, 255, 0.14);
+  --menubar-pill-hover: rgba(255, 255, 255, 0.24);
+  --menubar-pill-border: rgba(255, 255, 255, 0.22);
 
   --os-text-primary: var(--text-primary);
   --os-text-secondary: var(--text-secondary);
@@ -152,6 +158,41 @@
   color: var(--menubar-text);
   text-shadow: var(--menubar-text-shadow);
   transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+/* Fullscreen Menu Bar Contrast (fixes white-on-white when revealed over light maximized windows) */
+.tahoe-menubar-glass[data-fullscreen="true"] {
+  background: rgba(244, 246, 252, 0.92);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid rgba(15, 20, 35, 0.12);
+  box-shadow: 0 4px 16px rgba(10, 14, 28, 0.08);
+}
+
+.tahoe-menubar-text[data-fullscreen="true"] {
+  --menubar-text: #111319;
+  --menubar-text-shadow: none;
+  --menubar-hover: rgba(15, 20, 35, 0.08);
+  --menubar-active: rgba(15, 20, 35, 0.14);
+  --menubar-pill-bg: rgba(15, 20, 35, 0.06);
+  --menubar-pill-hover: rgba(15, 20, 35, 0.12);
+  --menubar-pill-border: rgba(15, 20, 35, 0.14);
+}
+
+[data-theme="dark"] .tahoe-menubar-glass[data-fullscreen="true"] {
+  background: rgba(24, 26, 36, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+
+[data-theme="dark"] .tahoe-menubar-text[data-fullscreen="true"] {
+  --menubar-text: rgba(248, 250, 255, 0.96);
+  --menubar-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --menubar-hover: rgba(255, 255, 255, 0.16);
+  --menubar-active: rgba(255, 255, 255, 0.24);
+  --menubar-pill-bg: rgba(255, 255, 255, 0.14);
+  --menubar-pill-hover: rgba(255, 255, 255, 0.24);
+  --menubar-pill-border: rgba(255, 255, 255, 0.22);
 }
 
 .tahoe-glass-ultra {

@@ -5,6 +5,7 @@ import type {
   AppearanceSettings,
   AuditLogEntry,
   CmsPortfolioPayload,
+  ContactSubmission,
   ContentVersion,
   DashboardOverview,
   DesktopConfig,
@@ -13,11 +14,15 @@ import type {
   ExperienceItem,
   FinderDocument,
   FinderFolder,
+  LaunchpadConfig,
   MediaAsset,
   MusicPlaylist,
   MusicTrack,
   PersonalProfile,
+  PortfolioMomentsAnalyticsSummary,
+  PortfolioMomentsConfig,
   ProjectItem,
+  RecruiterModeConfig,
   ResumeVersion,
   SafariLink,
   SeoSettings,
@@ -127,6 +132,56 @@ export async function fetchPublicPortfolio(): Promise<CmsPortfolioPayload> {
 export async function fetchPreviewPortfolio(token?: string | null): Promise<CmsPortfolioPayload> {
   const qs = token ? `?token=${encodeURIComponent(token)}` : "";
   return apiFetch<CmsPortfolioPayload>(`/api/admin/preview/portfolio${qs}`);
+}
+
+export async function submitPublicContact(payload: {
+  name: string;
+  company?: string;
+  email: string;
+  opportunityType: string;
+  message: string;
+  websiteUrl?: string;
+  source?: string;
+}): Promise<{ accepted: boolean }> {
+  return apiFetch<{ accepted: boolean }>("/api/public/contact", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function trackRecruiterEvent(
+  eventName: string,
+  metadata: { projectSlug?: string; source?: string; momentId?: string; category?: string; trigger?: string } = {}
+) {
+  if (typeof window === "undefined") return;
+  try {
+    const body = JSON.stringify({ event: eventName, ...metadata });
+    if (navigator.sendBeacon) {
+      const blob = new Blob([body], { type: "application/json" });
+      navigator.sendBeacon("/api/public/analytics/event", blob);
+      return;
+    }
+    fetch("/api/public/analytics/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Analytics is strictly optional and must never disrupt UX
+  }
+}
+
+export function trackPortfolioMomentEvent(
+  eventName:
+    | "moment_impression"
+    | "moment_click"
+    | "moment_dismiss"
+    | "moment_snooze"
+    | "moment_sequence_complete",
+  metadata: { momentId: string; category?: string; trigger?: string; source?: string }
+) {
+  trackRecruiterEvent(eventName, metadata);
 }
 
 // Auth endpoints
@@ -347,10 +402,41 @@ export const adminApi = {
 
   saveDesktopConfig: (payload: DesktopConfig) =>
     apiFetch("/api/admin/desktop-config", { method: "PUT", body: JSON.stringify(payload) }),
+  saveLaunchpad: (payload: LaunchpadConfig) =>
+    apiFetch<{ launchpad: LaunchpadConfig }>("/api/admin/launchpad", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   saveSeo: (payload: SeoSettings) =>
     apiFetch("/api/admin/seo", { method: "PUT", body: JSON.stringify(payload) }),
   saveAppearance: (payload: AppearanceSettings) =>
     apiFetch("/api/admin/appearance", { method: "PUT", body: JSON.stringify(payload) }),
+  saveRecruiterMode: (payload: RecruiterModeConfig) =>
+    apiFetch<{ recruiterMode: RecruiterModeConfig }>("/api/admin/recruiter-mode", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  savePortfolioMoments: (payload: PortfolioMomentsConfig) =>
+    apiFetch<{ portfolioMoments: PortfolioMomentsConfig }>("/api/admin/portfolio-moments", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  fetchPortfolioMomentsAnalytics: () =>
+    apiFetch<PortfolioMomentsAnalyticsSummary>("/api/admin/portfolio-moments/analytics"),
+  fetchContactSubmissions: (limit = 100) =>
+    apiFetch<{ submissions: ContactSubmission[] }>(`/api/admin/contact-submissions?limit=${limit}`),
+  updateContactSubmissionStatus: (id: string, status: ContactSubmission["status"]) =>
+    apiFetch(`/api/admin/contact-submissions/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    }),
+  deleteContactSubmission: (id: string) =>
+    apiFetch(`/api/admin/contact-submissions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  fetchAnalyticsSummary: () =>
+    apiFetch<{
+      counts: Record<string, number>;
+      recent: Array<{ id: string; eventName: string; metadata: Record<string, string>; createdAt: string }>;
+    }>("/api/admin/analytics"),
 
   fetchMedia: (params: { category?: string; q?: string; limit?: number; offset?: number } = {}) => {
     const qs = new URLSearchParams();

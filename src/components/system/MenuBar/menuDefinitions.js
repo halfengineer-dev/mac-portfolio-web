@@ -6,6 +6,7 @@ import { SYSTEM_IDS } from "../../../applications/finder/types/finderTypes.js";
 import { useMusicStore } from "../../../applications/music/store/musicStore";
 import { useSafariStore } from "../../../applications/safari/store/safariStore";
 import { useWeatherStore } from "../../../applications/weather/store/weatherStore";
+import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge";
 
 export function getAppleMenuItems(store) {
   const recentSubmenu =
@@ -811,6 +812,71 @@ export function getApplicationMenus(store) {
       label: "Resume",
       action: () => store.openWindow("resume"),
     },
+    { separator: true },
+    {
+      id: "go-recruiter-mode",
+      label: "Recruiter Mode",
+      shortcut: "⌥⇧R",
+      action: () => store.enterRecruiterMode({ source: "menu-go" }),
+    },
+  ];
+
+  const cmsRuntime = getCmsRuntimeData();
+  const recruiterEnabled = cmsRuntime?.recruiterMode?.enabled !== false || Boolean(cmsRuntime?.isPreview);
+
+  const portfolioMenu = [
+    {
+      id: "portfolio-recruiter-mode",
+      label: "Recruiter Mode",
+      shortcut: "⌥⇧R",
+      disabled: !recruiterEnabled,
+      checked: Boolean(store.recruiterModeOpen),
+      action: () => store.enterRecruiterMode({ source: "menubar-portfolio" }),
+    },
+    { separator: true },
+    {
+      id: "portfolio-recruiter-experience",
+      label: "Work Experience",
+      disabled: !recruiterEnabled,
+      action: () => store.enterRecruiterMode({ section: "experience", source: "menubar-portfolio" }),
+    },
+    {
+      id: "portfolio-recruiter-projects",
+      label: "Featured Projects",
+      disabled: !recruiterEnabled,
+      action: () => store.enterRecruiterMode({ section: "projects", source: "menubar-portfolio" }),
+    },
+    {
+      id: "portfolio-recruiter-contact",
+      label: "Contact & Availability",
+      disabled: !recruiterEnabled,
+      action: () => store.enterRecruiterMode({ section: "contact", source: "menubar-portfolio" }),
+    },
+    { separator: true },
+    {
+      id: "portfolio-download-resume",
+      label: "Download Latest Resume",
+      action: () => {
+        const a = document.createElement("a");
+        a.href = "/api/public/resume/file?download=1";
+        a.download = cmsRuntime?.activeResume?.displayName || "Sourav_Dubey_Resume.pdf";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      },
+    },
+    {
+      id: "portfolio-download-profile-pdf",
+      label: "Download Professional Profile (PDF)",
+      action: () => {
+        const a = document.createElement("a");
+        a.href = "/api/public/recruiter/profile.pdf?download=1";
+        a.download = "Sourav_Dubey_Professional_Profile.pdf";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      },
+    },
   ];
 
   const windowMenu = [
@@ -872,6 +938,7 @@ export function getApplicationMenus(store) {
       { id: "edit", label: "Edit", items: editMenu },
       { id: "view", label: "View", items: viewMenu },
       { id: "go", label: "Go", items: goMenu },
+      { id: "portfolio", label: "Portfolio", items: portfolioMenu },
       { id: "window", label: "Window", items: windowMenu },
       { id: "help", label: "Help", items: helpMenu },
     ],

@@ -32,6 +32,7 @@ export const DEFAULT_NOTIFICATION_APPS = {
   finder: { allow: true, style: "banners", sounds: false, badges: true, previews: "always" },
   terminal: { allow: true, style: "banners", sounds: false, badges: true, previews: "always" },
   systemSettings: { allow: true, style: "banners", sounds: false, badges: false, previews: "always" },
+  portfolioMoments: { allow: true, style: "banners", sounds: false, badges: true, previews: "always" },
   system: { allow: true, style: "banners", sounds: true, badges: true, previews: "always" },
 };
 

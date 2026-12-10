@@ -31,6 +31,23 @@ export function useKeyboardShortcuts() {
         return;
       }
 
+      // Safe conflict-free shortcut: Option/Alt + Shift + R toggles Recruiter Mode
+      // (Avoids Cmd/Ctrl+Shift+R browser hard-reload and Cmd+R app refresh conflicts)
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === "KeyR") {
+        if (isEditableTarget(e.target)) return;
+        e.preventDefault();
+        if (state.recruiterModeOpen) {
+          state.exitRecruiterMode();
+        } else {
+          state.enterRecruiterMode({ source: "shortcut" });
+        }
+        return;
+      }
+
+      if (state.recruiterModeOpen) {
+        return;
+      }
+
       // Always handle Escape to dismiss topmost overlay
       if (e.key === "Escape") {
         const closed = state.closeTopmostOverlay();
@@ -56,11 +73,14 @@ export function useKeyboardShortcuts() {
 
       // Allow Cmd/Ctrl+K even from inside Spotlight input to toggle Spotlight
       if (key === "k" && !e.shiftKey && !e.altKey) {
-        if (isEditableTarget(e.target) && !state.isSpotlightOpen) return;
+        if (isEditableTarget(e.target) && !state.isSpotlightOpen && !state.isLaunchpadOpen) return;
         e.preventDefault();
         state.toggleSpotlight();
         return;
       }
+
+      // While Launchpad is open, Launchpad's own keyboard handler manages navigation, search & Escape
+      if (state.isLaunchpadOpen) return;
 
       if (isEditableTarget(e.target)) return;
 

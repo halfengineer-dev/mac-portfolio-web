@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Check, Lock, Wifi } from "lucide-react";
+import { Briefcase, Check, Lock, Wifi } from "lucide-react";
 import { useDesktopStore } from "../../../store/desktopStore";
+import { useCmsStore } from "../../../store/cmsStore";
 import { SIMULATED_WIFI_NETWORKS } from "../../../constants/systemData";
 import { animateMenuOpen } from "../../../animations/menuAnimations";
 import SystemToggle from "../../ui/SystemToggle";
@@ -71,6 +72,12 @@ export default function StatusIcons() {
   const showControlCenterMenu = useDesktopStore((s) => s.showControlCenterMenu);
 
   const openWindow = useDesktopStore((s) => s.openWindow);
+  const recruiterModeOpen = useDesktopStore((s) => s.recruiterModeOpen);
+  const enterRecruiterMode = useDesktopStore((s) => s.enterRecruiterMode);
+  const exitRecruiterMode = useDesktopStore((s) => s.exitRecruiterMode);
+  const cmsData = useCmsStore((s) => s.data);
+  const isPreviewMode = useCmsStore((s) => s.isPreviewMode);
+  const recruiterEnabled = cmsData?.recruiterMode?.enabled !== false || isPreviewMode;
 
   const triggerClass = (isActive) =>
     `relative flex items-center justify-center h-[22px] px-[7px] rounded-[7px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
@@ -84,6 +91,32 @@ export default function StatusIcons() {
 
   return (
     <div className="flex items-center gap-[2px]">
+      {/* Recruiter Mode Status Bar Toggle */}
+      {recruiterEnabled && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={Boolean(recruiterModeOpen)}
+          aria-label={recruiterModeOpen ? "Exit Recruiter Mode" : "Open Recruiter Mode"}
+          title="Toggle Recruiter Mode (⌥⇧R)"
+          onClick={() => {
+            if (recruiterModeOpen) {
+              exitRecruiterMode();
+            } else {
+              enterRecruiterMode({ source: "status-bar" });
+            }
+          }}
+          className={`h-[22px] px-2 rounded-full flex items-center gap-1.5 text-[11.5px] font-semibold tracking-tight transition-colors duration-150 mr-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+            recruiterModeOpen
+              ? "bg-[var(--accent-primary)] text-white shadow-xs"
+              : "bg-[var(--menubar-pill-bg)] hover:bg-[var(--menubar-pill-hover)] border border-[var(--menubar-pill-border)]"
+          }`}
+        >
+          <Briefcase className="w-[12px] h-[12px] shrink-0" />
+          <span className="hidden md:inline">Recruiter Mode</span>
+        </button>
+      )}
+
       {/* Focus / Do Not Disturb */}
       {showFocusIcon && (
         <div className="relative">

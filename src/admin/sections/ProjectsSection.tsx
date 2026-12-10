@@ -52,8 +52,8 @@ export default function ProjectsSection({
       category: "Full Stack",
       projectStatus: "Shipped",
       logoUrl: "",
-      thumbnailUrl: "/images/project-1.png",
-      coverImageUrl: "/images/project-1.png",
+      thumbnailUrl: "",
+      coverImageUrl: "",
       gallery: [],
       technologies: [],
       frameworks: [],
@@ -72,6 +72,7 @@ export default function ProjectsSection({
       showOnDesktop: false,
       showInListing: true,
       showInSafari: true,
+      showInRecruiter: true,
       keyFeatures: [],
       challenges: "",
       contribution: "",
@@ -176,6 +177,7 @@ export default function ProjectsSection({
                     )}
                     {proj.showInFinder && <StatusBadge tone="success">Finder</StatusBadge>}
                     {proj.showInSafari && <StatusBadge>Safari</StatusBadge>}
+                    {proj.showInRecruiter !== false && <StatusBadge tone="info">Recruiter</StatusBadge>}
                     {!proj.visible && <StatusBadge tone="danger">Hidden</StatusBadge>}
                   </div>
                   <p className="text-[12px] text-[var(--text-secondary)] truncate mt-0.5">
@@ -453,6 +455,12 @@ export default function ProjectsSection({
                 checked={editing.showInSafari !== false}
                 onChange={(showInSafari) => setEditing({ ...editing, showInSafari })}
                 label="Show in Safari Portfolio & Favorites"
+              />
+              <ToggleSwitch
+                checked={editing.showInRecruiter !== false}
+                onChange={(showInRecruiter) => setEditing({ ...editing, showInRecruiter })}
+                label="Show in Recruiter Mode"
+                description="Include this project in the Recruiter Mode featured showcase and PDF profile"
               />
               <ToggleSwitch
                 checked={Boolean(editing.showOnDesktop)}

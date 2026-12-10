@@ -2,11 +2,26 @@ import { create } from "zustand";
 import { WALLPAPER_CATALOG } from "../applications/settings/config/settingsConfig.js";
 import { DEFAULT_SETTINGS_SNAPSHOT } from "../applications/settings/store/settingsPersistence.js";
 import { DOCK_PRIMARY_APPS } from "../constants/dockConfig.js";
+import { buildDefaultLaunchpadConfig } from "../applications/launchpad/launchpadConfig.js";
 import { blogPosts, gallery, locations, socials, techStack } from "../constants/index.js";
+import { portfolioResources } from "../applications/safari/config/portfolioResources.js";
 import { EDUCATION_ITEMS, EXPERIENCE_ITEMS, OWNER_PROFILE } from "../constants/systemData.js";
+import {
+  buildDefaultRecruiterModeConfig,
+  normalizeRecruiterModeConfig,
+} from "../constants/recruiterDefaults.js";
+import {
+  buildDefaultPortfolioMomentsConfig,
+  normalizePortfolioMomentsConfig,
+} from "../constants/portfolioMomentsDefaults.js";
 import { fetchPreviewPortfolio, fetchPublicPortfolio } from "../services/cmsClient";
 import { setCmsRuntimeData } from "./cmsRuntimeBridge";
-import type { CmsPortfolioPayload, WallpaperScene } from "../types/cms";
+import type {
+  CmsPortfolioPayload,
+  PortfolioMomentsConfig,
+  RecruiterModeConfig,
+  WallpaperScene,
+} from "../types/cms";
 
 function buildDefaultCmsPayload(): CmsPortfolioPayload {
   const aboutTxt = locations.about.children.find((c) => c.fileType === "txt");
@@ -132,54 +147,62 @@ function buildDefaultCmsPayload(): CmsPortfolioPayload {
       }))
     ),
     techStack,
-    projects: locations.work.children.map((p, idx) => ({
-      id: String(p.id),
-      slug: p.name.toLowerCase().replace(/\s+/g, "-"),
-      name: p.name,
-      title: p.name,
-      shortDescription: p.summary || "",
-      summary: p.summary || "",
-      subtitle: p.summary || "",
-      detailedDescription: "",
-      category: "Portfolio",
-      projectStatus: "Shipped",
-      logoUrl: null,
-      thumbnailUrl: "/images/project-1.png",
-      coverImageUrl: "/images/project-1.png",
-      previewImage: "/images/project-1.png",
-      gallery: [],
-      technologies: p.techStack || [],
-      techStack: p.techStack || [],
-      frameworks: [],
-      languages: [],
-      databaseInfo: "",
-      infrastructure: "",
-      architectureSummary: "",
-      liveUrl: null,
-      githubUrl: OWNER_PROFILE.github,
-      repoUrl: OWNER_PROFILE.github,
-      playStoreUrl: null,
-      appStoreUrl: null,
-      demoUrl: null,
-      docsUrl: null,
-      internalUrl: `portfolio://projects/${p.name.toLowerCase().replace(/\s+/g, "-")}`,
-      favicon: "/images/safari.png",
-      featured: true,
-      showInFinder: true,
-      showOnDesktop: false,
-      showInListing: true,
-      showInSafari: true,
-      keyFeatures: [],
-      highlights: [],
-      challenges: "",
-      contribution: "",
-      technicalHighlights: [],
-      screenshots: [],
-      videoUrl: null,
-      displayOrder: idx,
-      visible: true,
-      status: "published",
-    })),
+    projects: locations.work.children.map((p, idx) => {
+      const slug = p.name.toLowerCase().replace(/\s+/g, "-");
+      const rich = portfolioResources.projects.find((rp) => rp.id === slug);
+      const imgChild = p.children?.find((c) => c.fileType === "img");
+      const cover = rich?.previewImage || imgChild?.imageUrl || null;
+      const logo = rich?.favicon || null;
+      return {
+        id: rich?.id || String(p.id),
+        slug,
+        name: p.name,
+        title: p.name,
+        shortDescription: rich?.summary || p.summary || "",
+        summary: rich?.summary || p.summary || "",
+        subtitle: rich?.subtitle || p.summary || "",
+        detailedDescription: "",
+        category: rich?.category || "Full Stack",
+        projectStatus: "Shipped",
+        logoUrl: logo,
+        thumbnailUrl: cover,
+        coverImageUrl: cover,
+        previewImage: cover || undefined,
+        gallery: cover ? [cover] : [],
+        technologies: rich?.techStack || p.techStack || [],
+        techStack: rich?.techStack || p.techStack || [],
+        frameworks: [],
+        languages: [],
+        databaseInfo: "",
+        infrastructure: "",
+        architectureSummary: "",
+        liveUrl: rich?.liveUrl || null,
+        githubUrl: rich?.repoUrl || OWNER_PROFILE.github,
+        repoUrl: rich?.repoUrl || OWNER_PROFILE.github,
+        playStoreUrl: null,
+        appStoreUrl: null,
+        demoUrl: null,
+        docsUrl: null,
+        internalUrl: `portfolio://projects/${slug}`,
+        favicon: logo || "/images/safari.png",
+        featured: true,
+        showInFinder: true,
+        showOnDesktop: false,
+        showInListing: true,
+        showInSafari: true,
+        showInRecruiter: true,
+        keyFeatures: rich?.highlights || [],
+        highlights: rich?.highlights || [],
+        challenges: "",
+        contribution: "",
+        technicalHighlights: [],
+        screenshots: cover ? [cover] : [],
+        videoUrl: null,
+        displayOrder: idx,
+        visible: true,
+        status: "published",
+      };
+    }),
     activeResume: {
       id: "resume-default",
       originalFilename: "resume.pdf",
@@ -266,7 +289,7 @@ function buildDefaultCmsPayload(): CmsPortfolioPayload {
         animationStyle: "cinematic",
       },
       desktopIcons: [
-        { id: "mac-hd", label: "Macintosh HD", type: "drive", action: "finder-home", visible: true, order: 0 },
+        { id: "mac-hd", label: "Macintosh HD", type: "drive", icon: "/images/macintosh-hd.png", action: "finder-home", visible: true, order: 0 },
         { id: "about-me", label: "About Me", icon: "/images/folder.png", action: "about", visible: true, order: 1 },
         { id: "projects", label: "Projects", icon: "/images/folder.png", action: "projects", visible: true, order: 2 },
         { id: "resume", label: "Resume", icon: "/images/pdf.png", action: "resume", visible: true, order: 3 },
@@ -299,6 +322,7 @@ function buildDefaultCmsPayload(): CmsPortfolioPayload {
         demoCommands: ["about", "projects", "skills", "experience", "education", "resume", "contact", "socials"],
       },
     },
+    launchpad: buildDefaultLaunchpadConfig(),
     seo: {
       pageTitle: "Sourav Dubey",
       metaDescription: "",
@@ -334,6 +358,8 @@ function buildDefaultCmsPayload(): CmsPortfolioPayload {
       startupSound: false,
       lockScreenMessage: "Portfolio of Sourav Dubey — Software Engineer, Full Stack & React Native",
     },
+    recruiterMode: buildDefaultRecruiterModeConfig() as RecruiterModeConfig,
+    portfolioMoments: buildDefaultPortfolioMomentsConfig() as PortfolioMomentsConfig,
   };
 }
 
@@ -432,7 +458,35 @@ export const useCmsStore = create<CmsStoreState>((set, get) => ({
         payload = await fetchPublicPortfolio();
       }
 
-      applySeoToDocument(payload.seo, Boolean(payload.isPreview));
+      payload = {
+        ...payload,
+        recruiterMode: normalizeRecruiterModeConfig(payload.recruiterMode, {
+          profile: payload.profile,
+          aboutMeta: payload.about?.meta,
+          projects: payload.projects || [],
+        }) as RecruiterModeConfig,
+        portfolioMoments: normalizePortfolioMomentsConfig(payload.portfolioMoments) as PortfolioMomentsConfig,
+      };
+
+      const isRecruiterPath =
+        typeof window !== "undefined" &&
+        (window.location.pathname === "/recruiter" ||
+          window.location.pathname.startsWith("/recruiter/"));
+      if (isRecruiterPath && payload.recruiterMode?.seo) {
+        applySeoToDocument(
+          {
+            ...payload.seo,
+            pageTitle: payload.recruiterMode.seo.pageTitle || payload.recruiterMode.pageTitle || payload.seo.pageTitle,
+            metaDescription: payload.recruiterMode.seo.metaDescription || payload.seo.metaDescription,
+            ogTitle: payload.recruiterMode.seo.pageTitle || payload.seo.ogTitle,
+            ogDescription: payload.recruiterMode.seo.metaDescription || payload.seo.ogDescription,
+            ogImage: payload.recruiterMode.seo.ogImage || payload.seo.ogImage,
+          },
+          Boolean(payload.isPreview)
+        );
+      } else {
+        applySeoToDocument(payload.seo, Boolean(payload.isPreview));
+      }
       setCmsRuntimeData(payload);
       set({
         data: payload,

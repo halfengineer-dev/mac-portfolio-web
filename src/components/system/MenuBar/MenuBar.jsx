@@ -18,6 +18,7 @@ export default function MenuBar() {
     closeAllMenus,
     isControlCenterOpen,
     isNotificationCenterOpen,
+    isLaunchpadOpen,
   } = store;
   const hasFullscreenWindow = selectHasFullscreenWindow(store);
   const [menuHoverRevealed, setMenuHoverRevealed] = useState(false);
@@ -65,6 +66,7 @@ export default function MenuBar() {
 
   const isMenuBarVisible =
     !hasFullscreenWindow ||
+    isLaunchpadOpen ||
     menuHoverRevealed ||
     Boolean(activeMenu) ||
     isControlCenterOpen ||
@@ -107,6 +109,7 @@ export default function MenuBar() {
       {/* Separate backdrop-filter bar layer outside <header> so dropdowns retain full compositor blur */}
       <div
         aria-hidden="true"
+        data-fullscreen={hasFullscreenWindow ? "true" : "false"}
         className={`tahoe-menubar-glass pointer-events-none fixed top-0 left-0 right-0 h-[34px] sm:h-[30px] transition-all duration-200 ease-out ${
           hasFullscreenWindow ? "z-[9059]" : "z-[8999]"
         } ${
@@ -118,6 +121,7 @@ export default function MenuBar() {
         ref={barRef}
         role="menubar"
         aria-label="macOS System Menu Bar"
+        data-fullscreen={hasFullscreenWindow ? "true" : "false"}
         className={`tahoe-menubar-text fixed top-0 left-0 right-0 h-[34px] sm:h-[30px] px-2.5 sm:px-3.5 flex items-center justify-between select-none transition-all duration-200 ease-out ${
           hasFullscreenWindow ? "z-[9060]" : "z-[9000]"
         } ${

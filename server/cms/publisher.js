@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import { normalizeRecruiterModeConfig } from "../../src/constants/recruiterDefaults.js";
+import { normalizePortfolioMomentsConfig } from "../../src/constants/portfolioMomentsDefaults.js";
+import { normalizeLaunchpadConfig } from "../../src/applications/launchpad/launchpadConfig.js";
 import { getKv, queryAll, queryOne, runInTransaction } from "./db.js";
 import { recordAudit, recordVersion } from "./authService.js";
 import { isSafeUrl, signPreviewToken, verifyPreviewToken } from "./security.js";
@@ -96,7 +99,7 @@ function mapProjectRow(r) {
     logoUrl: r.logo_url,
     thumbnailUrl: r.thumbnail_url,
     coverImageUrl: r.cover_image_url,
-    previewImage: r.thumbnail_url || r.cover_image_url || "/images/project-1.png",
+    previewImage: r.thumbnail_url || r.cover_image_url || null,
     gallery: Array.isArray(r.gallery_json) ? r.gallery_json : [],
     technologies: Array.isArray(r.technologies_json) ? r.technologies_json : [],
     techStack: Array.isArray(r.technologies_json) ? r.technologies_json : [],
@@ -120,6 +123,7 @@ function mapProjectRow(r) {
     showOnDesktop: Boolean(r.show_on_desktop),
     showInListing: Boolean(r.show_in_listing),
     showInSafari: Boolean(r.show_in_safari),
+    showInRecruiter: r.show_in_recruiter !== false,
     keyFeatures: Array.isArray(r.key_features_json) ? r.key_features_json : [],
     highlights: Array.isArray(r.key_features_json) ? r.key_features_json : [],
     challenges: r.challenges,
@@ -287,6 +291,9 @@ export async function compilePayload(db, { mode = "published" } = {}) {
     () => getKv(db, "desktop_config", {}),
     () => getKv(db, "seo_settings", {}),
     () => getKv(db, "appearance_settings", {}),
+    () => getKv(db, "recruiter_mode", null),
+    () => getKv(db, "portfolio_moments", null),
+    () => getKv(db, "launchpad_config", null),
   ];
 
   let results;
@@ -322,6 +329,9 @@ export async function compilePayload(db, { mode = "published" } = {}) {
     desktopConfig,
     seo,
     appearance,
+    rawRecruiterMode,
+    rawPortfolioMoments,
+    rawLaunchpadConfig,
   ] = results;
 
   // Privacy enforcement on public output: hide private email/phone unless marked public
@@ -520,6 +530,14 @@ export async function compilePayload(db, { mode = "published" } = {}) {
 
   const defaultWp = wallpapers.find((w) => w.isDefault) || wallpapers[0] || null;
 
+  const normalizedMoments = normalizePortfolioMomentsConfig(rawPortfolioMoments);
+  const publicSafeMoments = isPublished
+    ? {
+        ...normalizedMoments,
+        moments: normalizedMoments.moments.filter((m) => m.enabled && m.status === "published"),
+      }
+    : normalizedMoments;
+
   return {
     mode,
     profile,
@@ -551,6 +569,13 @@ export async function compilePayload(db, { mode = "published" } = {}) {
       ...appearance,
       defaultWallpaperId: defaultWp?.id || appearance?.defaultWallpaperId || "golden-sunset",
     },
+    recruiterMode: normalizeRecruiterModeConfig(rawRecruiterMode, {
+      profile,
+      aboutMeta,
+      projects,
+    }),
+    portfolioMoments: publicSafeMoments,
+    launchpad: normalizeLaunchpadConfig(rawLaunchpadConfig),
   };
 }
 
@@ -594,9 +619,21 @@ export async function getPublishedPortfolio(db) {
         }
       : latestSnap.payload_json?.activeResume || null;
 
+    const normalizedSnapMoments = normalizePortfolioMomentsConfig(
+      latestSnap.payload_json?.portfolioMoments
+    );
     result = {
       ...latestSnap.payload_json,
       activeResume: liveActiveResume,
+      recruiterMode: normalizeRecruiterModeConfig(latestSnap.payload_json?.recruiterMode, {
+        profile: latestSnap.payload_json?.profile,
+        aboutMeta: latestSnap.payload_json?.about?.meta,
+        projects: latestSnap.payload_json?.projects || [],
+      }),
+      portfolioMoments: {
+        ...normalizedSnapMoments,
+        moments: normalizedSnapMoments.moments.filter((m) => m.enabled && m.status === "published"),
+      },
       publishedVersion: latestSnap.version,
       publishedAt: latestSnap.created_at,
       publishedBy: latestSnap.published_by,

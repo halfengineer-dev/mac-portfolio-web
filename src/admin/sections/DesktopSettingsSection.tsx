@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Save } from "lucide-react";
 import { adminApi } from "../../services/cmsClient";
-import type { DesktopConfig } from "../../types/cms";
+import type { DesktopConfig, LaunchpadConfig } from "../../types/cms";
+import LaunchpadSection from "./LaunchpadSection";
 import {
   AdminCard,
   FieldLabel,
@@ -14,13 +15,16 @@ import {
 
 export default function DesktopSettingsSection({
   initialConfig,
+  initialLaunchpad,
   onSaved,
   onToast,
 }: {
   initialConfig: DesktopConfig;
+  initialLaunchpad?: LaunchpadConfig;
   onSaved: () => Promise<void>;
   onToast: (type: "success" | "error" | "info", msg: string) => void;
 }) {
+  const [subTab, setSubTab] = useState<"desktop" | "launchpad">("desktop");
   const [cfg, setCfg] = useState<DesktopConfig>(initialConfig);
   const [saving, setSaving] = useState(false);
 
@@ -55,7 +59,40 @@ export default function DesktopSettingsSection({
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
+    <div className="space-y-6">
+      <div className="inline-flex items-center p-1 rounded-[12px] bg-black/[0.05] dark:bg-white/[0.07] border border-[var(--os-separator)]">
+        <button
+          type="button"
+          onClick={() => setSubTab("desktop")}
+          className={`px-3.5 py-1.5 rounded-[9px] text-[12.5px] font-semibold transition-colors ${
+            subTab === "desktop"
+              ? "bg-[var(--accent-primary)] text-white shadow-xs"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Desktop & Widgets
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("launchpad")}
+          className={`px-3.5 py-1.5 rounded-[9px] text-[12.5px] font-semibold transition-colors ${
+            subTab === "launchpad"
+              ? "bg-[var(--accent-primary)] text-white shadow-xs"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Launchpad
+        </button>
+      </div>
+
+      {subTab === "launchpad" ? (
+        <LaunchpadSection
+          initialConfig={initialLaunchpad}
+          onSaved={onSaved}
+          onToast={onToast}
+        />
+      ) : (
+        <form onSubmit={handleSave} className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-[16px] font-bold">Desktop, Menu Bar, Widgets & Terminal</h2>
@@ -293,6 +330,8 @@ export default function DesktopSettingsSection({
           />
         </div>
       </AdminCard>
-    </form>
+        </form>
+      )}
+    </div>
   );
 }

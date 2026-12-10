@@ -32,6 +32,8 @@ import {
 import { seedCmsIfNeeded } from "./seed.js";
 import {
   archiveResume,
+  createContactSubmission,
+  deleteContactSubmission,
   deleteEducation,
   deleteExperience,
   deleteFinderDocument,
@@ -45,16 +47,24 @@ import {
   deleteSocialLink,
   deleteWallpaper,
   duplicateFinderDocument,
+  getAnalyticsSummary,
+  getPortfolioMomentsAnalytics,
+  listContactSubmissions,
   listMediaAssetsWithUsage,
+  recordAnalyticsEvent,
   reorderTable,
   restoreContentVersion,
   setActiveResume,
   updateAbout,
+  updateContactSubmissionStatus,
   updateDockApplications,
   updateFinderFolder,
   updateKvConfigSection,
+  updateLaunchpadConfig,
   updateMusicTrack,
+  updatePortfolioMoments,
   updateProfile,
+  updateRecruiterMode,
   updateWallpaperAndScenes,
   uploadMediaAsset,
   uploadMusicTrack,
@@ -70,6 +80,7 @@ import {
   upsertSocialLink,
   createFinderFolder,
 } from "./service.js";
+import { generateProfessionalProfilePdf } from "./profilePdf.js";
 import { readJsonBody, readMultipartBody, streamFileResponse } from "./storage.js";
 
 function sendJson(res, status, body, headers = {}) {
@@ -181,6 +192,11 @@ export function createCmsRequestHandler(options = {}) {
       // -----------------------------------------------------------------------
       if (pathname.startsWith("/uploads/") && (method === "GET" || method === "HEAD")) {
         const rel = pathname.slice("/uploads/".length);
+        if (rel === "resumes" || rel.startsWith("resumes/")) {
+          res.statusCode = 403;
+          res.end("Use /api/public/resume/file for the active published resume.");
+          return;
+        }
         try {
           const abs = resolveSafeStoragePath(config.uploadDir, rel);
           if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
@@ -210,7 +226,7 @@ export function createCmsRequestHandler(options = {}) {
       ) {
         const active = await queryOne(
           db,
-          "SELECT display_name, mime_type, storage_key FROM resumes WHERE is_active = TRUE LIMIT 1"
+          "SELECT display_name, mime_type, storage_key FROM resumes WHERE is_active = TRUE AND state = 'published' LIMIT 1"
         );
         let absPath = null;
         if (active?.storage_key) {
@@ -295,8 +311,64 @@ export function createCmsRequestHandler(options = {}) {
           );
           return;
         }
+        if (pathname === "/api/public/recruiter/profile.pdf") {
+          const previewToken = urlObj.searchParams.get("token");
+          const isPreviewRequest = urlObj.searchParams.get("preview") === "cms" && previewToken;
+          let payloadForPdf = pub;
+          if (isPreviewRequest) {
+            const verified = await verifyAdminPreviewToken(db, previewToken);
+            if (verified) {
+              payloadForPdf = await compilePayload(db, { mode: "draft" });
+            }
+          }
+          const pdfBuffer = generateProfessionalProfilePdf(payloadForPdf);
+          const safeName = `${(payloadForPdf?.profile?.fullName || "Sourav_Dubey")
+            .trim()
+            .replace(/\s+/g, "_")}_Professional_Profile.pdf`;
+          const download = urlObj.searchParams.get("download") === "1";
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/pdf");
+          res.setHeader("Content-Length", String(pdfBuffer.length));
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Cache-Control", isPreviewRequest ? "no-store" : "public, max-age=120");
+          res.setHeader(
+            "Content-Disposition",
+            `${download ? "attachment" : "inline"}; filename="${safeName}"`
+          );
+          res.end(pdfBuffer);
+          return;
+        }
 
         sendJson(res, 404, { error: "Public endpoint not found." });
+        return;
+      }
+
+      if (pathname === "/api/public/contact" && method === "POST") {
+        const rate = checkSlidingRateLimit(`contact:${ctx.ip}`, { windowMs: 15 * 60_000, maxAttempts: 8 });
+        if (!rate.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: "Too many messages sent recently. Please try again later or email directly." },
+            { "Retry-After": String(rate.retryAfterSec) }
+          );
+          return;
+        }
+        const body = await readJsonBody(req, 32 * 1024);
+        const result = await createContactSubmission(db, body);
+        sendJson(res, 201, result);
+        return;
+      }
+
+      if (pathname === "/api/public/analytics/event" && method === "POST") {
+        const rate = checkSlidingRateLimit(`analytics:${ctx.ip}`, { windowMs: 60_000, maxAttempts: 60 });
+        if (!rate.allowed) {
+          sendJson(res, 204, { ok: false });
+          return;
+        }
+        const body = await readJsonBody(req, 8 * 1024);
+        const result = await recordAnalyticsEvent(db, body);
+        sendJson(res, 202, result);
         return;
       }
 
@@ -769,6 +841,12 @@ export function createCmsRequestHandler(options = {}) {
           sendJson(res, 200, { desktopConfig: updated });
           return;
         }
+        if (pathname === "/api/admin/launchpad" && method === "PUT") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const updated = await updateLaunchpadConfig(db, body, auth.user, ctx);
+          sendJson(res, 200, { launchpad: updated });
+          return;
+        }
         if (pathname === "/api/admin/seo" && method === "PUT") {
           const body = await readJsonBody(req, config.limits.jsonBytes);
           const updated = await updateKvConfigSection(db, "seo_settings", body, auth.user, ctx);
@@ -779,6 +857,46 @@ export function createCmsRequestHandler(options = {}) {
           const body = await readJsonBody(req, config.limits.jsonBytes);
           const updated = await updateKvConfigSection(db, "appearance_settings", body, auth.user, ctx);
           sendJson(res, 200, { appearance: updated });
+          return;
+        }
+        if (pathname === "/api/admin/recruiter-mode" && method === "PUT") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const updated = await updateRecruiterMode(db, body, auth.user, ctx);
+          sendJson(res, 200, { recruiterMode: updated });
+          return;
+        }
+        if (pathname === "/api/admin/portfolio-moments" && method === "PUT") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const updated = await updatePortfolioMoments(db, body, auth.user, ctx);
+          sendJson(res, 200, { portfolioMoments: updated });
+          return;
+        }
+        if (pathname === "/api/admin/portfolio-moments/analytics" && method === "GET") {
+          const analytics = await getPortfolioMomentsAnalytics(db);
+          sendJson(res, 200, analytics);
+          return;
+        }
+        if (pathname === "/api/admin/contact-submissions" && method === "GET") {
+          const submissions = await listContactSubmissions(db, urlObj.searchParams.get("limit") || 100);
+          sendJson(res, 200, { submissions });
+          return;
+        }
+        if (pathname.startsWith("/api/admin/contact-submissions/") && method === "PUT") {
+          const id = pathname.slice("/api/admin/contact-submissions/".length);
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          await updateContactSubmissionStatus(db, id, body.status, auth.user, ctx);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (pathname.startsWith("/api/admin/contact-submissions/") && method === "DELETE") {
+          const id = pathname.slice("/api/admin/contact-submissions/".length);
+          await deleteContactSubmission(db, id, auth.user, ctx);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (pathname === "/api/admin/analytics" && method === "GET") {
+          const summary = await getAnalyticsSummary(db);
+          sendJson(res, 200, summary);
           return;
         }
 

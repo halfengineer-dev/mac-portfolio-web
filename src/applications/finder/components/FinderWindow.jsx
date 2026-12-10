@@ -119,6 +119,7 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
   const searchInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const lastLegacyNavRef = useRef("");
+  const lastFolderNavAtRef = useRef(0);
 
   useEffect(() => {
     setFinderToastSink(showToast);
@@ -242,8 +243,14 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
   const handleOpenItem = useCallback(
     async (item) => {
       if (!item) return;
+      const now = Date.now();
       if (item.type === "folder") {
+        if (now - lastFolderNavAtRef.current < 240) return;
+        lastFolderNavAtRef.current = now;
         navigateTo(windowId, item.id);
+        return;
+      }
+      if (now - lastFolderNavAtRef.current < 260) {
         return;
       }
 

@@ -241,7 +241,7 @@ export function getDynamicPortfolioResources(cmsOverride = null) {
               p.thumbnailUrl ||
               p.previewImage ||
               staticFallback?.previewImage ||
-              "/images/project-1.png",
+              null,
             favicon: p.logoUrl || p.favicon || staticFallback?.favicon || "/images/folder.png",
             demoCredentials: staticFallback?.demoCredentials || null,
             aliases: [

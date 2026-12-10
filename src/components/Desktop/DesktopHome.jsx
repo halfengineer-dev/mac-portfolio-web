@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, HardDrive, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useOutsideClick } from "../../hooks/useOutsideClick";
 import { useDesktopStore } from "../../store/desktopStore";
 import {
@@ -12,7 +12,7 @@ import {
 import { useCmsStore } from "#store/cmsStore";
 
 const DESKTOP_ITEMS = [
-  { id: "mac-hd", label: "Macintosh HD", type: "drive", action: "finder-home" },
+  { id: "mac-hd", label: "Macintosh HD", type: "drive", icon: "/images/macintosh-hd.png", action: "finder-home" },
   { id: "about-me", label: "About Me", icon: "/images/folder.png", action: "about" },
   { id: "projects", label: "Projects", icon: "/images/folder.png", action: "projects" },
   { id: "resume", label: "Resume", icon: "/images/pdf.png", action: "resume" },
@@ -47,21 +47,6 @@ function saveOffsets(key, val) {
   } catch {
     // ignore storage errors
   }
-}
-
-function MacintoshDriveIcon() {
-  return (
-    <div className="w-12 h-11 rounded-[10px] bg-gradient-to-b from-slate-100 via-slate-200 to-slate-400 border border-white/70 shadow-[0_8px_16px_rgba(0,0,0,0.45)] flex flex-col items-center justify-between p-1.5">
-      <div className="w-full flex items-center justify-between px-0.5">
-        <span className="w-1 h-1 rounded-full bg-slate-500/70" />
-        <span className="w-1 h-1 rounded-full bg-slate-500/70" />
-      </div>
-      <HardDrive className="w-4 h-4 text-slate-600/80" />
-      <div className="w-full h-1.5 rounded-full bg-slate-500/35 flex items-center px-1">
-        <span className="w-1 h-1 rounded-full bg-emerald-400" />
-      </div>
-    </div>
-  );
 }
 
 export default function DesktopHome() {
@@ -483,29 +468,13 @@ export default function DesktopHome() {
                     : "hover:bg-white/12"
                     }`}
                 >
-                  {item.type === "drive" ? (
-                    <div
-                      style={{
-                        transform:
-                          desktopIconSize === "small"
-                            ? "scale(0.84)"
-                            : desktopIconSize === "large"
-                              ? "scale(1.16)"
-                              : undefined,
-                      }}
-                      className="group-hover:scale-105 transition-transform"
-                    >
-                      <MacintoshDriveIcon />
-                    </div>
-                  ) : (
-                    <img
-                      src={item.icon}
-                      alt=""
-                      draggable={false}
-                      style={{ width: iconSizePx, height: iconSizePx }}
-                      className="object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.42)] group-hover:scale-105 transition-transform"
-                    />
-                  )}
+                  <img
+                    src={item.icon}
+                    alt=""
+                    draggable={false}
+                    style={{ width: iconSizePx, height: iconSizePx }}
+                    className="object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.42)] group-hover:scale-105 transition-transform"
+                  />
                   <span
                     className={`text-[11.5px] font-medium text-white px-2 py-0.5 rounded-[6px] leading-tight text-center drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] ${isSelected
                       ? "bg-[var(--accent-primary)]"

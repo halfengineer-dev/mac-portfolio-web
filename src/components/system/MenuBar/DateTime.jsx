@@ -1,6 +1,7 @@
 import { Bell } from "lucide-react";
 import { formatMenuBarDateTime, useSystemClock } from "../../../hooks/useSystemClock";
 import { useDesktopStore } from "../../../store/desktopStore";
+import { useMomentsStore } from "../../../applications/moments/store/momentsStore";
 
 export default function DateTime() {
   const now = useSystemClock(1000);
@@ -12,6 +13,9 @@ export default function DateTime() {
   const dateFormat = useDesktopStore((s) => s.dateFormat);
   const isNotificationCenterOpen = useDesktopStore((s) => s.isNotificationCenterOpen);
   const toggleNotificationCenter = useDesktopStore((s) => s.toggleNotificationCenter);
+  const unreadMomentsCount = useMomentsStore(
+    (s) => s.prefs.history.filter((m) => !m.read).length
+  );
 
   const { dateLabel, timeLabel } = formatMenuBarDateTime(now, {
     use24Hour,
@@ -43,6 +47,12 @@ export default function DateTime() {
         </time>
       )}
       {!hasText && <Bell className="w-[13px] h-[13px]" />}
+      {unreadMomentsCount > 0 && !isNotificationCenterOpen && (
+        <span
+          aria-label={`${unreadMomentsCount} unread notifications`}
+          className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] shrink-0"
+        />
+      )}
     </button>
   );
 }

@@ -1,38 +1,14 @@
-export const DOCK_PRIMARY_APPS = [
-  { id: "finder", name: "Finder", icon: "/images/finder.png", kind: "window" },
-  { id: "safari", name: "Safari", icon: "/images/safari.png", kind: "window" },
-  { id: "calendar", name: "Calendar", customIcon: "calendar", kind: "window" },
-  { id: "weather", name: "Weather", customIcon: "weather", kind: "window" },
-  { id: "music", name: "Music", customIcon: "music", kind: "window" },
-  { id: "photos", name: "Gallery", icon: "/images/photos.png", kind: "window" },
-  {
-    id: "jikeleza",
-    name: "Jikeleza",
-    icon: "/images/apps/jikeleza/app-icon.png",
-    kind: "window",
-    roundedSquircle: true,
-    focusOnlyOnReclick: true,
-  },
-  {
-    id: "swairaj",
-    name: "Ek Pehal",
-    icon: "/images/apps/swairaj/app-icon.png",
-    kind: "window",
-    roundedSquircle: true,
-    focusOnlyOnReclick: true,
-  },
-  {
-    id: "faceonn",
-    name: "Faceonn",
-    icon: "/images/apps/faceonn/app-icon.png",
-    kind: "custom",
-    roundedSquircle: true,
-  },
-  { id: "contact", name: "Contact", icon: "/images/contact.png", kind: "window" },
-  { id: "terminal", name: "Terminal", icon: "/images/terminal-dock.png", kind: "window" },
-  { id: "resume", name: "Resume", icon: "/images/pdf.png", kind: "window" },
-  { id: "appStore", name: "App Store", icon: "/images/appstore-dock.png", kind: "window" },
-];
+import { APP_REGISTRY } from "./appRegistry.js";
+
+export const DOCK_PRIMARY_APPS = APP_REGISTRY.filter((app) => app.visibleInDock).map((app) => ({
+  id: app.id,
+  name: app.name,
+  ...(app.icon ? { icon: app.icon } : {}),
+  ...(app.customIcon ? { customIcon: app.customIcon } : {}),
+  kind: app.kind,
+  ...(app.roundedSquircle ? { roundedSquircle: true } : {}),
+  ...(app.focusOnlyOnReclick ? { focusOnlyOnReclick: true } : {}),
+}));
 
 export const DEFAULT_DOCK_ORDER = DOCK_PRIMARY_APPS.map((app) => app.id);
 

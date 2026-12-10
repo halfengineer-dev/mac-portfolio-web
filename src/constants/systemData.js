@@ -309,6 +309,7 @@ export const APP_STORE_ITEMS = [
 ];
 
 export const KEYBOARD_SHORTCUTS_LIST = [
+  { keys: "⌥ ⇧ R", description: "Toggle Recruiter Mode (safe alternative to ⌘⇧R hard reload)" },
   { keys: "⌘ K", description: "Open Spotlight Search" },
   { keys: "⌘ ,", description: "Open System Settings" },
   { keys: "⌘ ⇧ N", description: "New Finder Window" },

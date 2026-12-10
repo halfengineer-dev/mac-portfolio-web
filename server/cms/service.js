@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { DOCK_PRIMARY_APPS } from "../../src/constants/dockConfig.js";
+import { normalizeRecruiterModeConfig } from "../../src/constants/recruiterDefaults.js";
+import { normalizePortfolioMomentsConfig } from "../../src/constants/portfolioMomentsDefaults.js";
+import { LAUNCHPAD_ELIGIBLE_APP_IDS } from "../../src/constants/appRegistry.js";
+import { normalizeLaunchpadConfig } from "../../src/applications/launchpad/launchpadConfig.js";
 import { recordAudit, recordVersion } from "./authService.js";
 import { getKv, queryAll, queryOne, runInTransaction, setKv } from "./db.js";
 import { compilePayload, invalidatePublishedCache } from "./publisher.js";
@@ -457,11 +461,11 @@ export async function upsertProject(db, body, user, context = {}) {
       logo_url, thumbnail_url, cover_image_url, gallery_json, technologies_json, frameworks_json,
       languages_json, database_info, infrastructure, architecture_summary, live_url, github_url,
       play_store_url, app_store_url, demo_url, docs_url, featured, show_in_finder, show_on_desktop,
-      show_in_listing, show_in_safari, key_features_json, challenges, contribution, technical_highlights_json,
+      show_in_listing, show_in_safari, show_in_recruiter, key_features_json, challenges, contribution, technical_highlights_json,
       screenshots_json, video_url, display_order, visible, status, updated_at
     ) VALUES (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16,$17,
-      $18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29::jsonb,$30,$31,$32::jsonb,$33::jsonb,$34,$35,$36,$37,NOW()
+      $18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30::jsonb,$31,$32,$33::jsonb,$34::jsonb,$35,$36,$37,$38,NOW()
     )
     ON CONFLICT(id) DO UPDATE SET
       slug=EXCLUDED.slug, name=EXCLUDED.name, short_description=EXCLUDED.short_description,
@@ -476,7 +480,8 @@ export async function upsertProject(db, body, user, context = {}) {
       app_store_url=EXCLUDED.app_store_url, demo_url=EXCLUDED.demo_url, docs_url=EXCLUDED.docs_url,
       featured=EXCLUDED.featured, show_in_finder=EXCLUDED.show_in_finder,
       show_on_desktop=EXCLUDED.show_on_desktop, show_in_listing=EXCLUDED.show_in_listing,
-      show_in_safari=EXCLUDED.show_in_safari, key_features_json=EXCLUDED.key_features_json,
+      show_in_safari=EXCLUDED.show_in_safari, show_in_recruiter=EXCLUDED.show_in_recruiter,
+      key_features_json=EXCLUDED.key_features_json,
       challenges=EXCLUDED.challenges, contribution=EXCLUDED.contribution,
       technical_highlights_json=EXCLUDED.technical_highlights_json, screenshots_json=EXCLUDED.screenshots_json,
       video_url=EXCLUDED.video_url, display_order=EXCLUDED.display_order,
@@ -510,6 +515,7 @@ export async function upsertProject(db, body, user, context = {}) {
       Boolean(body.showOnDesktop),
       body.showInListing !== false,
       body.showInSafari !== false,
+      body.showInRecruiter !== false,
       JSON.stringify(strArr(body.keyFeatures || body.highlights || [], 20, 400)),
       sanitizeMarkdownText(body.challenges || "", 4000),
       sanitizeMarkdownText(body.contribution || "", 4000),
@@ -1609,6 +1615,440 @@ export async function updateKvConfigSection(db, key, nextVal, user, context = {}
   return nextVal;
 }
 
+export async function updateLaunchpadConfig(db, body, user, context = {}) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw Object.assign(new Error("Invalid Launchpad configuration payload."), { statusCode: 400 });
+  }
+
+  const validAppSet = new Set(LAUNCHPAD_ELIGIBLE_APP_IDS);
+  if (body.apps && typeof body.apps === "object") {
+    for (const appId of Object.keys(body.apps)) {
+      if (!validAppSet.has(appId)) {
+        throw Object.assign(
+          new Error(`Unsupported Launchpad application identifier '${appId}'. Only registered applications are permitted.`),
+          { statusCode: 400 }
+        );
+      }
+    }
+  }
+  if (Array.isArray(body.folders)) {
+    for (const f of body.folders) {
+      if (Array.isArray(f?.appIds)) {
+        for (const appId of f.appIds) {
+          if (!validAppSet.has(appId)) {
+            throw Object.assign(
+              new Error(`Unsupported application '${appId}' inside Launchpad folder.`),
+              { statusCode: 400 }
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const prev = await getKv(db, "launchpad_config", null);
+  const normalized = normalizeLaunchpadConfig(body);
+  await setKv(db, "launchpad_config", normalized);
+
+  await recordVersion(db, {
+    entityType: "launchpad_config",
+    entityId: "singleton",
+    operation: "update",
+    summary: "Updated Launchpad layout, folders & app visibility",
+    previous: prev,
+    next: normalized,
+    user,
+  });
+  await recordAudit(db, {
+    user,
+    action: "launchpad_config.update",
+    resourceType: "launchpad_config",
+    resourceId: "singleton",
+    ip: context.ip,
+    userAgent: context.userAgent,
+  });
+  return normalized;
+}
+
+export async function updateRecruiterMode(db, body, user, context = {}) {
+  const prevRaw = await getKv(db, "recruiter_mode", null);
+  const normalized = normalizeRecruiterModeConfig(body);
+  const sanitized = {
+    ...normalized,
+    enabled: Boolean(normalized.enabled),
+    pageTitle: sanitizePlainText(normalized.pageTitle, 160),
+    headline: sanitizePlainText(normalized.headline, 240),
+    summary: sanitizeMarkdownText(normalized.summary, 6000),
+    profileImage: sanitizeOptionalUrl(normalized.profileImage) || "/images/profile.png",
+    availabilityStatus: [
+      "open-to-opportunities",
+      "available-freelance",
+      "currently-employed",
+      "not-actively-looking",
+    ].includes(normalized.availabilityStatus)
+      ? normalized.availabilityStatus
+      : "open-to-opportunities",
+    availabilityLabel: sanitizePlainText(normalized.availabilityLabel, 120),
+    preferredEmploymentTypes: strArr(normalized.preferredEmploymentTypes, 10, 60),
+    showLocation: Boolean(normalized.showLocation),
+    yearsOfExperience: sanitizePlainText(normalized.yearsOfExperience, 40),
+    primaryFocus: sanitizePlainText(normalized.primaryFocus, 240),
+    specializations: strArr(normalized.specializations, 16, 140),
+    industries: strArr(normalized.industries, 16, 120),
+    careerInterests: strArr(normalized.careerInterests, 16, 120),
+    sections: normalized.sections.map((s, idx) => ({
+      id: s.id,
+      label: sanitizePlainText(s.label, 40),
+      heading: sanitizePlainText(s.heading, 160),
+      description: sanitizePlainText(s.description, 300),
+      enabled: Boolean(s.enabled),
+      order: idx,
+    })),
+    featuredProjectIds: strArr(normalized.featuredProjectIds, 50, 120),
+    featuredSkillIds: strArr(normalized.featuredSkillIds, 100, 120),
+    hiddenExperienceIds: strArr(normalized.hiddenExperienceIds, 50, 120),
+    achievements: (Array.isArray(normalized.achievements) ? normalized.achievements : [])
+      .slice(0, 30)
+      .map((a, idx) => ({
+        id: sanitizeSlug(a?.id || `ach-${idx + 1}`),
+        title: sanitizePlainText(a?.title || "", 200),
+        metric: sanitizePlainText(a?.metric || "", 80),
+        description: sanitizePlainText(a?.description || "", 400),
+        supportingExplanation: sanitizePlainText(a?.supportingExplanation || "", 800),
+        relatedProject: sanitizePlainText(a?.relatedProject || "", 120),
+        evidenceUrl: sanitizeOptionalUrl(a?.evidenceUrl || "") || "",
+        category: sanitizePlainText(a?.category || "Engineering", 80),
+        visible: a?.visible !== false,
+      }))
+      .filter((a) => a.title),
+    showContactForm: Boolean(normalized.showContactForm),
+    preferredContactMethod: sanitizePlainText(normalized.preferredContactMethod, 60),
+    contactSectionHeading: sanitizePlainText(normalized.contactSectionHeading, 160),
+    contactSectionSubheading: sanitizePlainText(normalized.contactSectionSubheading, 400),
+    defaultTheme: ["auto", "light", "dark"].includes(normalized.defaultTheme)
+      ? normalized.defaultTheme
+      : "auto",
+    accentColor: sanitizePlainText(normalized.accentColor || "blue", 30),
+    profilePresentation: ["elevated-card", "editorial-split", "compact-header"].includes(
+      normalized.profilePresentation
+    )
+      ? normalized.profilePresentation
+      : "elevated-card",
+    sectionLayout: ["spacious", "compact"].includes(normalized.sectionLayout)
+      ? normalized.sectionLayout
+      : "spacious",
+    seo: {
+      pageTitle: sanitizePlainText(normalized.seo?.pageTitle || "", 160),
+      metaDescription: sanitizePlainText(normalized.seo?.metaDescription || "", 320),
+      ogImage: sanitizeOptionalUrl(normalized.seo?.ogImage || "") || "/images/profile.png",
+    },
+  };
+
+  await setKv(db, "recruiter_mode", sanitized);
+  await recordVersion(db, {
+    entityType: "recruiter_mode",
+    entityId: "singleton",
+    operation: "update",
+    summary: "Updated Recruiter Mode configuration",
+    previous: prevRaw,
+    next: sanitized,
+    user,
+  });
+  await recordAudit(db, {
+    user,
+    action: "recruiter_mode.update",
+    resourceType: "recruiter_mode",
+    resourceId: "singleton",
+    ip: context.ip,
+    userAgent: context.userAgent,
+  });
+  return sanitized;
+}
+
+export async function updatePortfolioMoments(db, body, user, context = {}) {
+  const prevRaw = await getKv(db, "portfolio_moments", null);
+  const normalized = normalizePortfolioMomentsConfig(body);
+  const sanitized = {
+    enabled: Boolean(normalized.enabled),
+    scheduler: normalized.scheduler,
+    moments: normalized.moments.slice(0, 100).map((m, idx) => ({
+      ...m,
+      id: sanitizeSlug(m.id || `moment-${idx + 1}`),
+      internalName: sanitizePlainText(m.internalName || m.title, 120),
+      title: sanitizePlainText(m.title, 140),
+      description: sanitizePlainText(m.description, 360),
+      sourceApp: sanitizePlainText(m.sourceApp, 60),
+      categoryLabel: sanitizePlainText(m.categoryLabel, 60),
+      imageUrl: sanitizeOptionalUrl(m.imageUrl || "") || "",
+      primaryAction: m.primaryAction
+        ? {
+            label: sanitizePlainText(m.primaryAction.label, 60),
+            destinationType: sanitizePlainText(m.primaryAction.destinationType, 40),
+            target: sanitizePlainText(m.primaryAction.target, 300),
+            prefillOnly: Boolean(m.primaryAction.prefillOnly),
+            fallbackTarget: sanitizePlainText(m.primaryAction.fallbackTarget || "", 200),
+          }
+        : null,
+      secondaryAction: m.secondaryAction
+        ? {
+            label: sanitizePlainText(m.secondaryAction.label, 60),
+            destinationType: sanitizePlainText(m.secondaryAction.destinationType, 40),
+            target: sanitizePlainText(m.secondaryAction.target, 300),
+            prefillOnly: Boolean(m.secondaryAction.prefillOnly),
+            fallbackTarget: sanitizePlainText(m.secondaryAction.fallbackTarget || "", 200),
+          }
+        : null,
+      sequenceSteps: (m.sequenceSteps || []).map((st) => ({
+        badge: sanitizePlainText(st.badge || "", 60),
+        title: sanitizePlainText(st.title || "", 120),
+        body: sanitizePlainText(st.body || "", 320),
+      })),
+      displayOrder: idx,
+    })),
+  };
+
+  await setKv(db, "portfolio_moments", sanitized);
+  await recordVersion(db, {
+    entityType: "portfolio_moments",
+    entityId: "singleton",
+    operation: "update",
+    summary: `Updated Portfolio Moments (${sanitized.moments.length} items)`,
+    previous: prevRaw,
+    next: sanitized,
+    user,
+  });
+  await recordAudit(db, {
+    user,
+    action: "portfolio_moments.update",
+    resourceType: "portfolio_moments",
+    resourceId: "singleton",
+    ip: context.ip,
+    userAgent: context.userAgent,
+  });
+  return sanitized;
+}
+
+// ---------------------------------------------------------------------------
+// Public Contact Form Submissions & Anonymous Analytics
+// ---------------------------------------------------------------------------
+const ALLOWED_ANALYTICS_EVENTS = new Set([
+  "recruiter_opened",
+  "recruiter_exited",
+  "resume_downloaded",
+  "resume_previewed",
+  "profile_pdf_downloaded",
+  "project_case_study_opened",
+  "project_demo_opened",
+  "github_clicked",
+  "linkedin_clicked",
+  "contact_clicked",
+  "email_copied",
+  "contact_submitted",
+  "moment_impression",
+  "moment_click",
+  "moment_dismiss",
+  "moment_snooze",
+  "moment_sequence_complete",
+]);
+
+export async function createContactSubmission(db, body) {
+  const honeypot = String(body.websiteUrl || body.hp || "").trim();
+  if (honeypot) {
+    // Silent spam drop
+    return { accepted: true, spamFiltered: true };
+  }
+  const name = sanitizePlainText(body.name, 120);
+  const company = sanitizePlainText(body.company || "", 140);
+  const email = sanitizePlainText(body.email, 160);
+  const opportunityType = sanitizePlainText(body.opportunityType || "Full-time position", 80);
+  const message = sanitizePlainText(body.message, 4000);
+
+  if (!name || name.length < 2) {
+    throw Object.assign(new Error("Please enter your name (at least 2 characters)."), { statusCode: 400 });
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw Object.assign(new Error("Please provide a valid email address."), { statusCode: 400 });
+  }
+  if (!message || message.length < 10) {
+    throw Object.assign(new Error("Please enter a message (at least 10 characters)."), { statusCode: 400 });
+  }
+
+  const id = `msg-${crypto.randomUUID().slice(0, 12)}`;
+  const source = sanitizePlainText(body.source || "recruiter-mode", 40);
+  await db.query(
+    `INSERT INTO contact_submissions (id, name, company, email, opportunity_type, message, source, status, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'new', NOW())`,
+    [id, name, company, email, opportunityType, message, source]
+  );
+
+  return {
+    accepted: true,
+    submission: { id, name, company, email, opportunityType, createdAt: new Date().toISOString() },
+  };
+}
+
+export async function listContactSubmissions(db, limit = 100) {
+  const rows = await queryAll(
+    db,
+    `SELECT id, name, company, email, opportunity_type, message, source, status, created_at
+     FROM contact_submissions
+     ORDER BY created_at DESC
+     LIMIT $1`,
+    [Math.min(200, Math.max(1, Number(limit) || 100))]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    company: r.company,
+    email: r.email,
+    opportunityType: r.opportunity_type,
+    message: r.message,
+    source: r.source,
+    status: r.status,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function updateContactSubmissionStatus(db, id, status, user, context = {}) {
+  const nextStatus = ["new", "reviewed", "archived"].includes(status) ? status : "reviewed";
+  await db.query("UPDATE contact_submissions SET status = $1 WHERE id = $2", [nextStatus, id]);
+  await recordAudit(db, {
+    user,
+    action: "contact_submission.status",
+    resourceType: "contact_submission",
+    resourceId: id,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { status: nextStatus },
+  });
+}
+
+export async function deleteContactSubmission(db, id, user, context = {}) {
+  await db.query("DELETE FROM contact_submissions WHERE id = $1", [id]);
+  await recordAudit(db, {
+    user,
+    action: "contact_submission.delete",
+    resourceType: "contact_submission",
+    resourceId: id,
+    ip: context.ip,
+    userAgent: context.userAgent,
+  });
+}
+
+export async function recordAnalyticsEvent(db, body) {
+  const eventName = sanitizePlainText(body?.event || body?.eventName || "", 60).toLowerCase();
+  if (!ALLOWED_ANALYTICS_EVENTS.has(eventName)) {
+    throw Object.assign(new Error("Unsupported analytics event."), { statusCode: 400 });
+  }
+  const safeMeta = {};
+  if (body?.projectSlug) safeMeta.projectSlug = sanitizeSlug(body.projectSlug, "");
+  if (body?.source) safeMeta.source = sanitizePlainText(body.source, 40);
+  if (body?.momentId) safeMeta.momentId = sanitizeSlug(body.momentId, "");
+  if (body?.category) safeMeta.category = sanitizePlainText(body.category, 32);
+  if (body?.trigger) safeMeta.trigger = sanitizePlainText(body.trigger, 40);
+  const id = `evt-${crypto.randomUUID().slice(0, 12)}`;
+  await db.query(
+    `INSERT INTO analytics_events (id, event_name, metadata_json, created_at)
+     VALUES ($1, $2, $3::jsonb, NOW())`,
+    [id, eventName, JSON.stringify(safeMeta)]
+  );
+  return { ok: true };
+}
+
+export async function getAnalyticsSummary(db) {
+  const counts = await queryAll(
+    db,
+    `SELECT event_name, COUNT(*)::int AS total
+     FROM analytics_events
+     GROUP BY event_name
+     ORDER BY total DESC`
+  );
+  const recent = await queryAll(
+    db,
+    `SELECT id, event_name, metadata_json, created_at
+     FROM analytics_events
+     ORDER BY created_at DESC
+     LIMIT 25`
+  );
+  return {
+    counts: Object.fromEntries(counts.map((r) => [r.event_name, Number(r.total)])),
+    recent: recent.map((r) => ({
+      id: r.id,
+      eventName: r.event_name,
+      metadata: r.metadata_json || {},
+      createdAt: r.created_at,
+    })),
+  };
+}
+
+export async function getPortfolioMomentsAnalytics(db) {
+  const rows = await queryAll(
+    db,
+    `SELECT
+       event_name,
+       COALESCE(metadata_json->>'momentId', '') AS moment_id,
+       COUNT(*)::int AS total
+     FROM analytics_events
+     WHERE event_name IN (
+       'moment_impression',
+       'moment_click',
+       'moment_dismiss',
+       'moment_snooze',
+       'moment_sequence_complete'
+     )
+     GROUP BY event_name, COALESCE(metadata_json->>'momentId', '')`
+  );
+
+  const totals = { impressions: 0, clicks: 0, dismissals: 0, snoozes: 0, ctr: 0 };
+  const map = new Map();
+
+  for (const r of rows) {
+    const count = Number(r.total) || 0;
+    const mid = r.moment_id || "unknown";
+    if (!map.has(mid)) {
+      map.set(mid, { momentId: mid, impressions: 0, clicks: 0, dismissals: 0, ctr: 0 });
+    }
+    const entry = map.get(mid);
+    if (r.event_name === "moment_impression") {
+      totals.impressions += count;
+      entry.impressions += count;
+    } else if (r.event_name === "moment_click") {
+      totals.clicks += count;
+      entry.clicks += count;
+    } else if (r.event_name === "moment_dismiss") {
+      totals.dismissals += count;
+      entry.dismissals += count;
+    } else if (r.event_name === "moment_snooze") {
+      totals.snoozes += count;
+    }
+  }
+
+  totals.ctr =
+    totals.impressions > 0
+      ? Number(((totals.clicks / totals.impressions) * 100).toFixed(1))
+      : 0;
+
+  const byMoment = Array.from(map.values())
+    .filter((m) => m.momentId && m.momentId !== "unknown")
+    .map((m) => ({
+      ...m,
+      ctr: m.impressions > 0 ? Number(((m.clicks / m.impressions) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => b.impressions - a.impressions);
+
+  const topViewed = [...byMoment]
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, 5)
+    .map((m) => ({ momentId: m.momentId, impressions: m.impressions }));
+
+  const topClicked = [...byMoment]
+    .sort((a, b) => b.clicks - a.clicks)
+    .slice(0, 5)
+    .map((m) => ({ momentId: m.momentId, clicks: m.clicks }));
+
+  return { totals, byMoment, topViewed, topClicked };
+}
+
 // ---------------------------------------------------------------------------
 // Media Library (Centralized Assets + Safe Reference Checking)
 // ---------------------------------------------------------------------------
@@ -1742,7 +2182,7 @@ export async function restoreContentVersion(db, versionId, user, context = {}) {
     throw Object.assign(new Error("Selected version has no restorable snapshot data."), { statusCode: 400 });
   }
 
-  if (["personal_profile", "desktop_config", "seo_settings", "appearance_settings"].includes(ver.entity_type)) {
+  if (["personal_profile", "desktop_config", "seo_settings", "appearance_settings", "recruiter_mode", "portfolio_moments"].includes(ver.entity_type)) {
     await updateKvConfigSection(db, ver.entity_type, targetData, user, context);
     return { restored: ver.entity_type };
   }
@@ -1785,6 +2225,7 @@ export async function restoreContentVersion(db, versionId, user, context = {}) {
         featured: targetData.featured,
         showInFinder: targetData.show_in_finder ?? targetData.showInFinder,
         showInSafari: targetData.show_in_safari ?? targetData.showInSafari,
+        showInRecruiter: targetData.show_in_recruiter ?? targetData.showInRecruiter ?? true,
       },
       user,
       context

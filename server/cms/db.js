@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS projects (
   show_on_desktop BOOLEAN NOT NULL DEFAULT FALSE,
   show_in_listing BOOLEAN NOT NULL DEFAULT TRUE,
   show_in_safari BOOLEAN NOT NULL DEFAULT TRUE,
+  show_in_recruiter BOOLEAN NOT NULL DEFAULT TRUE,
   key_features_json JSONB NOT NULL DEFAULT '[]'::jsonb,
   challenges TEXT NOT NULL DEFAULT '',
   contribution TEXT NOT NULL DEFAULT '',
@@ -139,6 +140,7 @@ CREATE TABLE IF NOT EXISTS projects (
   status TEXT NOT NULL DEFAULT 'published',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS show_in_recruiter BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE TABLE IF NOT EXISTS resumes (
   id TEXT PRIMARY KEY,
@@ -373,6 +375,27 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS contact_submissions (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL,
+  opportunity_type TEXT NOT NULL DEFAULT 'Full-time position',
+  message TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'recruiter-mode',
+  status TEXT NOT NULL DEFAULT 'new',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_contact_submissions_created ON contact_submissions(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id TEXT PRIMARY KEY,
+  event_name TEXT NOT NULL,
+  metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_analytics_events_name ON analytics_events(event_name, created_at DESC);
 `;
 
 const poolRegistry = new Map();

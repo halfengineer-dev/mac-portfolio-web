@@ -507,6 +507,7 @@ export const NOTIFICATION_APP_META = [
   { id: "finder", name: "Finder", icon: "/images/finder.png", desc: "Desktop items and workspace actions" },
   { id: "terminal", name: "Terminal", icon: "/images/terminal-dock.png", desc: "Shell command completion alerts" },
   { id: "systemSettings", name: "System Settings", icon: "/images/settings-dock.png", desc: "Preference and update notices" },
+  { id: "portfolioMoments", name: "Portfolio Moments", icon: "/macbook.png", desc: "Contextual discoveries, tips, and project highlights" },
   { id: "system", name: "Portfolio System", icon: "/images/appstore-dock.png", desc: "Clipboard, AirDrop, and system toasts" },
 ];
 
@@ -664,6 +665,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     subtitle: "Notifications › Calendar, Safari, Finder, Terminal alerts",
     screen: "notifications",
     keywords: "notifications alerts banners badges sounds previews test",
+  },
+  {
+    id: "srch-portfolio-moments",
+    title: "Portfolio Moments",
+    subtitle: "Notifications › Portfolio Moments · Discovery cards, tips & frequency",
+    screen: "notifications",
+    subScreen: "moments",
+    keywords: "portfolio moments notifications discoveries tips shortcuts snooze frequency",
   },
   {
     id: "srch-ambient-audio",

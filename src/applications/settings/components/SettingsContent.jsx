@@ -82,7 +82,13 @@ export default function SettingsContent({
       case "wallpaper":
         return <WallpaperScreen />;
       case "notifications":
-        return <NotificationsScreen />;
+        return (
+          <NotificationsScreen
+            subScreen={subScreen}
+            onOpenSubScreen={(sub) => onNavigate("notifications", sub)}
+            onBack={() => onNavigate("notifications", null)}
+          />
+        );
       case "sound":
         return <SoundScreen />;
       case "focus":

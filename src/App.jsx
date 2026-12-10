@@ -9,6 +9,7 @@ import { useDynamicWallpaper } from "./hooks/useDynamicWallpaper";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAmbientAudio } from "./hooks/useAmbientAudio";
 import { useCalendarReminders } from "./applications/calendar/hooks/useCalendarReminders";
+import { usePortfolioMomentsScheduler } from "./applications/moments/hooks/usePortfolioMomentsScheduler";
 import { playDesktopEntranceAnimation } from "./startup/animations/desktopRevealTimeline";
 import DynamicWallpaperLayer from "./components/Desktop/DynamicWallpaperLayer";
 
@@ -16,10 +17,12 @@ import MenuBar from "./components/system/MenuBar/MenuBar";
 import NotificationCenter from "./components/system/NotificationCenter/NotificationCenter";
 import ControlCenter from "./components/system/ControlCenter/ControlCenter";
 import Spotlight from "./components/system/Spotlight/Spotlight";
+import LaunchpadOverlay from "./applications/launchpad/LaunchpadOverlay";
 import ForceQuitModal from "./components/system/Overlays/ForceQuitModal";
 import PowerOverlays from "./components/system/Overlays/PowerOverlays";
 import SystemToast from "./components/system/Overlays/SystemToast";
 import CalendarNotificationBanner from "./applications/calendar/components/CalendarNotificationBanner";
+import PortfolioMomentsHost from "./applications/moments/components/PortfolioMomentsHost";
 import StartupScreen from "./startup/components/StartupScreen";
 
 import DesktopHome from "./components/Desktop/DesktopHome";
@@ -58,12 +61,16 @@ const JikelezaEmulatorWindow = lazy(() =>
 const SwairajEmulatorWindow = lazy(() =>
   import("./applications/swairaj/SwairajEmulatorWindow")
 );
+const RecruiterMode = lazy(() =>
+  import("./components/recruiter/RecruiterMode")
+);
 
 export default function App() {
   const { resolvedTheme } = useSystemTheme();
   useKeyboardShortcuts();
   useAmbientAudio();
   useCalendarReminders();
+  usePortfolioMomentsScheduler();
 
   const mainRef = useRef(null);
   const startupPhase = useDesktopStore((s) => s.startupPhase);
@@ -78,6 +85,9 @@ export default function App() {
   const wallpaperBgColor = useDesktopStore((s) => s.wallpaperBgColor);
   const setIsFullScreen = useDesktopStore((s) => s.setIsFullScreen);
   const applyCmsDefaults = useDesktopStore((s) => s.applyCmsDefaults);
+  const recruiterModeOpen = useDesktopStore((s) => s.recruiterModeOpen);
+  const enterRecruiterMode = useDesktopStore((s) => s.enterRecruiterMode);
+  const exitRecruiterMode = useDesktopStore((s) => s.exitRecruiterMode);
   const loadPortfolioContent = useCmsStore((s) => s.loadPortfolioContent);
   const isPreviewMode = useCmsStore((s) => s.isPreviewMode);
 
@@ -127,6 +137,22 @@ export default function App() {
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, [setIsFullScreen]);
 
+  // Sync browser Back/Forward navigation between Desktop (/) and Recruiter Mode (/recruiter)
+  useEffect(() => {
+    const onPopState = () => {
+      const path = window.location.pathname;
+      const isRecruiter = path === "/recruiter" || path.startsWith("/recruiter/");
+      if (isRecruiter) {
+        const sec = window.location.hash.replace(/^#/, "") || null;
+        enterRecruiterMode({ section: sec, source: "popstate", skipHistory: true });
+      } else {
+        exitRecruiterMode({ skipHistory: true });
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [enterRecruiterMode, exitRecruiterMode]);
+
   // Choreograph desktop entrance when Stage 4 reveal begins
   useEffect(() => {
     if (startupPhase !== "revealing" || !mainRef.current) return undefined;
@@ -136,7 +162,7 @@ export default function App() {
     return () => ctx.revert();
   }, [startupPhase]);
 
-  const desktopInteractive = startupPhase === "complete";
+  const desktopInteractive = startupPhase === "complete" && !recruiterModeOpen;
   const nightShiftAlpha = Math.max(0.05, Math.min(0.32, (nightShiftWarmth || 45) / 280));
 
   return (
@@ -151,8 +177,14 @@ export default function App() {
             ? { fontSize: "106%" }
             : undefined
         }
-        className={`relative w-dvw h-dvh overflow-hidden select-none ${
+        className={`relative w-dvw h-dvh overflow-hidden select-none transition-all duration-300 ${
           desktopInteractive ? "pointer-events-auto" : "pointer-events-none"
+        } ${
+          recruiterModeOpen
+            ? reduceMotion
+              ? "opacity-25"
+              : "scale-[0.985] opacity-30 blur-[2px]"
+            : "scale-100 opacity-100"
         }`}
       >
         {/* Dynamic Desktop Wallpaper Layer (time-of-day HEIC sequences, custom photos, gradients & solids) */}
@@ -206,12 +238,14 @@ export default function App() {
         <MiniPlayer />
 
         {/* Transient System Panels & Modals */}
+        <LaunchpadOverlay />
         <NotificationCenter />
         <ControlCenter />
         <Spotlight />
         <ForceQuitModal />
         <SystemToast />
         <CalendarNotificationBanner />
+        <PortfolioMomentsHost />
 
         {/* Night Shift Warm Color Temperature Overlay */}
         {nightShift && (
@@ -246,6 +280,19 @@ export default function App() {
 
       {/* Four-Stage Cinematic Boot & Multilingual Welcome Screen */}
       <StartupScreen />
+
+      {/* Dedicated Recruiter Mode Workspace (/recruiter) */}
+      {recruiterModeOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[9100] flex items-center justify-center bg-slate-950/90 text-white text-[13.5px] backdrop-blur-md">
+              Loading Recruiter Mode...
+            </div>
+          }
+        >
+          <RecruiterMode />
+        </Suspense>
+      )}
     </>
   );
 }

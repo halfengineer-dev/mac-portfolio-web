@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Bell, Check, Moon } from "lucide-react";
+import { Bell, Check, ChevronLeft, ChevronRight, Moon, RotateCcw, Sparkles } from "lucide-react";
 import { useDesktopStore } from "../../../store/desktopStore";
+import { useCmsStore } from "../../../store/cmsStore";
+import { useMomentsStore } from "../../moments/store/momentsStore";
 import {
   FOCUS_PRESETS,
   NOTIFICATION_APP_META,
@@ -14,7 +16,205 @@ import {
   SettingsToggleRow,
 } from "../components/SettingsPrimitives";
 
-export function NotificationsScreen() {
+function PortfolioMomentsSettingsSubscreen({ onBack }) {
+  const prefs = useMomentsStore((s) => s.prefs);
+  const session = useMomentsStore((s) => s.session);
+  const setMomentsEnabled = useMomentsStore((s) => s.setMomentsEnabled);
+  const setAllowAutomatic = useMomentsStore((s) => s.setAllowAutomatic);
+  const setSoundEnabled = useMomentsStore((s) => s.setSoundEnabled);
+  const setFrequency = useMomentsStore((s) => s.setFrequency);
+  const setCategoryEnabled = useMomentsStore((s) => s.setCategoryEnabled);
+  const clearSnooze = useMomentsStore((s) => s.clearSnooze);
+  const resetVisitorPreferences = useMomentsStore((s) => s.resetVisitorPreferences);
+  const presentMoment = useMomentsStore((s) => s.presentMoment);
+  const cmsMoments = useCmsStore((s) => s.data?.portfolioMoments?.moments || []);
+  const showToast = useDesktopStore((s) => s.showToast);
+
+  const [renderNow] = useState(() => Date.now());
+  const isSnoozed =
+    session.snoozedSession ||
+    (typeof prefs.snoozedUntil === "number" && prefs.snoozedUntil > renderNow);
+
+  const handleSampleMoment = () => {
+    const sample =
+      cmsMoments.find((m) => m.enabled && m.status === "published") || cmsMoments[0];
+    if (!sample) {
+      showToast("No Moments Available", "Create or publish a moment in Admin first.", { force: true });
+      return;
+    }
+    presentMoment(sample, { manual: true, source: "settings-preview" });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] text-[12px] font-medium text-[var(--accent-primary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          <span>Notifications</span>
+        </button>
+      </div>
+
+      <SettingsHeroCard
+        iconId="notifications"
+        title="Portfolio Moments"
+        subtitle="Control intelligent in-app discovery cards, frequency pacing, sound, and categories."
+      />
+
+      <SettingsInfoBanner tone="accent" title="Intelligent macOS Discoveries">
+        Portfolio Moments occasionally surfaces non-intrusive tips, project highlights, and developer
+        facts while you explore. All notifications remain strictly in-app.
+      </SettingsInfoBanner>
+
+      {isSnoozed && (
+        <SettingsInfoBanner tone="neutral" title="Portfolio Moments Snoozed">
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              {session.snoozedSession
+                ? "Snoozed until your next browser session."
+                : "Temporarily snoozed."}
+            </span>
+            <button
+              type="button"
+              onClick={clearSnooze}
+              className="px-2.5 py-1 rounded-[7px] bg-[var(--accent-primary)] text-white text-[11px] font-semibold shrink-0"
+            >
+              Resume Now
+            </button>
+          </div>
+        </SettingsInfoBanner>
+      )}
+
+      <SettingsGroup title="Portfolio Moments Controls">
+        <SettingsToggleRow
+          iconId="notifications"
+          title="Enable Portfolio Moments"
+          subtitle="Show contextual discovery cards and save items in Notification Center"
+          checked={prefs.enabled}
+          onChange={() => setMomentsEnabled(!prefs.enabled)}
+        />
+        <SettingsToggleRow
+          title="Allow Automatic Notifications"
+          subtitle="Let the scheduler surface timely discoveries while exploring"
+          checked={prefs.allowAutomatic}
+          disabled={!prefs.enabled}
+          onChange={() => setAllowAutomatic(!prefs.allowAutomatic)}
+        />
+        <SettingsToggleRow
+          title="Play Subtle Sound"
+          subtitle="Disabled by default; plays a soft chime when enabled"
+          checked={prefs.soundEnabled}
+          disabled={!prefs.enabled}
+          onChange={() => setSoundEnabled(!prefs.soundEnabled)}
+        />
+        <SettingsSelectRow
+          title="Notification Frequency"
+          subtitle="Adjust pacing between automatic discoveries"
+          value={prefs.frequency}
+          onChange={setFrequency}
+          options={[
+            { value: "minimal", label: "Minimal (Occasional)" },
+            { value: "balanced", label: "Balanced (Recommended)" },
+            { value: "frequent", label: "Frequent" },
+          ]}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Discovery Categories">
+        <SettingsToggleRow
+          title="Show Project Discoveries"
+          subtitle="Highlights for Jikeleza, Ek Pehal, Faceonn, and published work"
+          checked={prefs.categories.project}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("project", !prefs.categories.project)}
+        />
+        <SettingsToggleRow
+          title="Show Keyboard & App Tips"
+          subtitle="Spotlight shortcuts, Terminal hints, and Finder tips"
+          checked={prefs.categories.tips}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("tips", !prefs.categories.tips)}
+        />
+        <SettingsToggleRow
+          title="Show Personal Discoveries"
+          subtitle="Background, craft, and developer introduction cards"
+          checked={prefs.categories.personal}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("personal", !prefs.categories.personal)}
+        />
+        <SettingsToggleRow
+          title="Show Engineering Insights"
+          subtitle="Architecture, full-stack systems, and technical highlights"
+          checked={prefs.categories.engineering}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("engineering", !prefs.categories.engineering)}
+        />
+        <SettingsToggleRow
+          title="Show Professional & Resume Suggestions"
+          subtitle="Resume preview and Recruiter Mode recommendations"
+          checked={prefs.categories.professional}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("professional", !prefs.categories.professional)}
+        />
+        <SettingsToggleRow
+          title="Show Rare Easter Eggs"
+          subtitle="Occasional hidden Terminal and About This Mac discoveries"
+          checked={prefs.categories.easterEgg}
+          disabled={!prefs.enabled}
+          onChange={() => setCategoryEnabled("easterEgg", !prefs.categories.easterEgg)}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Preview & Reset">
+        <SettingsRow
+          title="Preview a Portfolio Moment"
+          subtitle="Display a sample discovery card immediately without affecting session caps"
+          right={
+            <button
+              type="button"
+              onClick={handleSampleMoment}
+              className="px-3 py-1 rounded-[7px] bg-[var(--accent-primary)] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:brightness-110"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Preview Card</span>
+            </button>
+          }
+        />
+        <SettingsRow
+          title="Reset Discovery History & Cooldowns"
+          subtitle="Clear dismissed notifications, session limits, and snooze state"
+          right={
+            <button
+              type="button"
+              onClick={() => {
+                resetVisitorPreferences();
+                showToast("Portfolio Moments Reset", "Visitor discovery preferences restored.");
+              }}
+              className="px-3 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-black/[0.12] text-[12px] font-medium inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          }
+        />
+      </SettingsGroup>
+    </div>
+  );
+}
+
+export function NotificationsScreen({ subScreen = null, onOpenSubScreen, onBack } = {}) {
+  if (subScreen === "moments") {
+    return <PortfolioMomentsSettingsSubscreen onBack={onBack} />;
+  }
+
+  return <NotificationsRootScreen onOpenMoments={() => onOpenSubScreen?.("moments")} />;
+}
+
+function NotificationsRootScreen({ onOpenMoments }) {
+  const momentsPrefs = useMomentsStore((s) => s.prefs);
   const notificationsEnabled = useDesktopStore((s) => s.notificationsEnabled);
   const setNotificationsEnabled = useDesktopStore((s) => s.setNotificationsEnabled);
   const notificationPreviews = useDesktopStore((s) => s.notificationPreviews);
@@ -76,6 +276,27 @@ export function NotificationsScreen() {
           currently filtering incoming notifications.
         </SettingsInfoBanner>
       )}
+
+      <SettingsGroup title="Portfolio Moments">
+        <SettingsRow
+          iconId="notifications"
+          title="Portfolio Moments"
+          subtitle={
+            momentsPrefs.enabled
+              ? momentsPrefs.allowAutomatic
+                ? `Enabled · ${momentsPrefs.frequency} pacing · In-app discoveries`
+                : "Enabled (Manual history only)"
+              : "Disabled"
+          }
+          onClick={onOpenMoments}
+          right={
+            <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
+              <span>{momentsPrefs.enabled ? "On" : "Off"}</span>
+              <ChevronRight className="w-4 h-4" />
+            </div>
+          }
+        />
+      </SettingsGroup>
 
       <SettingsGroup title="Global Notification Controls">
         <SettingsToggleRow

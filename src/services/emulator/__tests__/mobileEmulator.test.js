@@ -277,12 +277,12 @@ test("Portfolio window manager and Dock register Jikeleza & Ek Pehal without dup
   assert.match(desktopStoreSrc, /jikeleza:\s*"Jikeleza"/);
   assert.match(desktopStoreSrc, /swairaj:\s*"Ek Pehal"/);
 
-  const dockSrc = fs.readFileSync(
-    path.resolve("src/constants/dockConfig.js"),
+  const registrySrc = fs.readFileSync(
+    path.resolve("src/constants/appRegistry.js"),
     "utf8"
   );
-  assert.match(dockSrc, /id:\s*"jikeleza"/);
-  assert.match(dockSrc, /id:\s*"swairaj"/);
-  assert.match(dockSrc, /name:\s*"Ek Pehal"/);
-  assert.match(dockSrc, /focusOnlyOnReclick:\s*true/);
+  assert.match(registrySrc, /id:\s*"jikeleza"/);
+  assert.match(registrySrc, /id:\s*"swairaj"/);
+  assert.match(registrySrc, /name:\s*"Ek Pehal"/);
+  assert.match(registrySrc, /focusOnlyOnReclick:\s*true/);
 });

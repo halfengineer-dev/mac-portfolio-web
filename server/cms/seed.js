@@ -3,6 +3,9 @@ import path from "node:path";
 import { WALLPAPER_CATALOG } from "../../src/applications/settings/config/settingsConfig.js";
 import { DOCK_PRIMARY_APPS } from "../../src/constants/dockConfig.js";
 import { blogPosts, gallery, locations, socials, techStack } from "../../src/constants/index.js";
+import { buildDefaultRecruiterModeConfig } from "../../src/constants/recruiterDefaults.js";
+import { buildDefaultPortfolioMomentsConfig } from "../../src/constants/portfolioMomentsDefaults.js";
+import { buildDefaultLaunchpadConfig } from "../../src/applications/launchpad/launchpadConfig.js";
 import { EDUCATION_ITEMS, EXPERIENCE_ITEMS, OWNER_PROFILE } from "../../src/constants/systemData.js";
 import { queryOne, runInTransaction, setKv } from "./db.js";
 import { generateRandomToken, hashPassword, sanitizeSlug, sha256Hex } from "./security.js";
@@ -50,6 +53,8 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
     await ensureThreeProjectsPortfolio(db, compilePayloadFn, now);
     await ensureDockLayoutSynced(db, compilePayloadFn, now);
     await ensureResumeProfileSynced(db, compilePayloadFn, now);
+    await ensurePortfolioMomentsSeeded(db, compilePayloadFn, now);
+    await ensureLaunchpadSynced(db, compilePayloadFn, now);
     return;
   }
 
@@ -835,7 +840,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
           animationStyle: "cinematic",
         },
         desktopIcons: [
-          { id: "mac-hd", label: "Macintosh HD", type: "drive", action: "finder-home", visible: true, order: 0 },
+          { id: "mac-hd", label: "Macintosh HD", type: "drive", icon: "/images/macintosh-hd.png", action: "finder-home", visible: true, order: 0 },
           { id: "about-me", label: "About Me", icon: "/images/folder.png", action: "about", visible: true, order: 1 },
           { id: "projects", label: "Projects", icon: "/images/folder.png", action: "projects", visible: true, order: 2 },
           { id: "resume", label: "Resume", icon: "/images/pdf.png", action: "resume", visible: true, order: 3 },
@@ -917,6 +922,29 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         startupSound: false,
         lockScreenMessage: "Portfolio of Sourav Dubey — Software Engineer, Full Stack & React Native",
       },
+      now
+    );
+
+    await setKv(
+      client,
+      "recruiter_mode",
+      buildDefaultRecruiterModeConfig({
+        projects: seededProjects,
+      }),
+      now
+    );
+
+    await setKv(
+      client,
+      "portfolio_moments",
+      buildDefaultPortfolioMomentsConfig(),
+      now
+    );
+
+    await setKv(
+      client,
+      "launchpad_config",
+      buildDefaultLaunchpadConfig(),
       now
     );
 
@@ -1337,6 +1365,88 @@ async function ensureResumeProfileSynced(db, compilePayloadFn, now) {
     }
 
     await setKv(client, "articles", blogPosts, now);
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function ensurePortfolioMomentsSeeded(db, compilePayloadFn, now) {
+  const existing = await queryOne(
+    db,
+    "SELECT key FROM cms_kv WHERE key = 'portfolio_moments'"
+  );
+  if (existing) return;
+
+  await runInTransaction(db, async (client) => {
+    const again = await queryOne(
+      client,
+      "SELECT key FROM cms_kv WHERE key = 'portfolio_moments'"
+    );
+    if (again) return;
+    await setKv(client, "portfolio_moments", buildDefaultPortfolioMomentsConfig(), now);
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function ensureLaunchpadSynced(db, compilePayloadFn, now) {
+  const existingLaunchpadDock = await queryOne(
+    db,
+    "SELECT app_id FROM dock_applications WHERE app_id = 'launchpad'"
+  );
+  const existingLaunchpadCfg = await queryOne(
+    db,
+    "SELECT key FROM cms_kv WHERE key = 'launchpad_config'"
+  );
+  if (existingLaunchpadDock && existingLaunchpadCfg) return;
+
+  await runInTransaction(db, async (client) => {
+    const againDock = await queryOne(
+      client,
+      "SELECT app_id FROM dock_applications WHERE app_id = 'launchpad'"
+    );
+    if (!againDock) {
+      await client.query(
+        `UPDATE dock_applications SET dock_order = dock_order + 1 WHERE dock_order >= 1`
+      );
+      await client.query(
+        `INSERT INTO dock_applications (
+          app_id, display_name, icon_url, custom_icon, description, kind,
+          visible_in_dock, visible_on_desktop, default_launch, dock_order,
+          status_label, rounded_squircle, focus_only_on_reclick, updated_at
+        ) VALUES ('launchpad', 'Launchpad', NULL, 'launchpad', 'Full-screen application launcher to discover and open apps.', 'overlay', TRUE, FALSE, FALSE, 1, 'System', FALSE, FALSE, $1)
+        ON CONFLICT (app_id) DO NOTHING`,
+        [now]
+      );
+    }
+
+    const againCfg = await queryOne(
+      client,
+      "SELECT key FROM cms_kv WHERE key = 'launchpad_config'"
+    );
+    if (!againCfg) {
+      await setKv(client, "launchpad_config", buildDefaultLaunchpadConfig(), now);
+    }
 
     const prevSnap = await queryOne(
       client,

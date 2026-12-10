@@ -413,9 +413,21 @@ export default function FinderViews({
 
   const handleItemClick = (e, item) => {
     e.stopPropagation();
+    if (isRenamingHere(item.id)) return;
     const multi = e.metaKey || e.ctrlKey;
     const range = e.shiftKey;
+    if (!multi && !range && item.type === "folder") {
+      onOpenItem(item);
+      return;
+    }
     selectItem(windowId, item.id, { multi, range, orderedIds });
+  };
+
+  const handleItemDoubleClick = (e, item) => {
+    e.stopPropagation();
+    if (isRenamingHere(item.id)) return;
+    if (item.type === "folder") return;
+    onOpenItem(item);
   };
 
   const handleItemDragStart = (e, item) => {
@@ -678,7 +690,7 @@ export default function FinderViews({
                 key={item.id}
                 type="button"
                 onClick={(e) => handleItemClick(e, item)}
-                onDoubleClick={() => onOpenItem(item)}
+                onDoubleClick={(e) => handleItemDoubleClick(e, item)}
                 onContextMenu={(e) => onOpenContextMenu(e, { kind: "item", item })}
                 className={`flex flex-col items-center justify-center w-20 h-20 p-1.5 rounded-[10px] shrink-0 transition-all ${
                   selected
@@ -946,9 +958,9 @@ export default function FinderViews({
                           if (item.type === "folder") handleFolderDrop(e, item.id);
                         }}
                         onClick={(e) => handleItemClick(e, item)}
-                        onDoubleClick={() => onOpenItem(item)}
+                        onDoubleClick={(e) => handleItemDoubleClick(e, item)}
                         onContextMenu={(e) => onOpenContextMenu(e, { kind: "item", item })}
-                        className={`cursor-default transition-colors ${
+                        className={`${item.type === "folder" ? "cursor-pointer" : "cursor-default"} transition-colors ${
                           isDrop
                             ? "bg-[var(--accent-primary)]/25"
                             : selected
@@ -1039,10 +1051,7 @@ export default function FinderViews({
                         if (item.type === "folder") handleFolderDrop(e, item.id);
                       }}
                       onClick={(e) => handleItemClick(e, item)}
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        onOpenItem(item);
-                      }}
+                      onDoubleClick={(e) => handleItemDoubleClick(e, item)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !isRenamingHere(item.id)) {
                           // Note: on macOS Finder Return renames visitor items, Cmd+O or Double-Click opens;
@@ -1051,7 +1060,9 @@ export default function FinderViews({
                       }}
                       onContextMenu={(e) => onOpenContextMenu(e, { kind: "item", item })}
                       aria-selected={selected}
-                      className={`group flex flex-col items-center text-center p-2.5 rounded-[12px] transition-colors cursor-default ${
+                      className={`group flex flex-col items-center text-center p-2.5 rounded-[12px] transition-colors ${
+                        item.type === "folder" ? "cursor-pointer" : "cursor-default"
+                      } ${
                         isDrop
                           ? "bg-[var(--accent-primary)]/22 ring-2 ring-[var(--accent-primary)]"
                           : selected

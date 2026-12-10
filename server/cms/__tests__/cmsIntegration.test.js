@@ -459,7 +459,91 @@ test("PostgreSQL CMS end-to-end auth, security, draft/publish, Finder, Resume, W
     assert.ok(reLogin.data.csrfToken);
     csrfToken = reLogin.data.csrfToken;
     const overviewAfterLogin = await api("/api/admin/overview");
+    assert.ok(overviewAfterLogin.data.status);
     assert.equal(overviewAfterLogin.status, 200);
+
+    // 15. Recruiter Mode CMS draft/publish isolation, PDF export, contact form & anonymous analytics
+    const recDraftEdit = await api("/api/admin/recruiter-mode", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: true,
+        headline: "Unpublished Draft Headline",
+        availabilityStatus: "available-freelance",
+        availabilityLabel: "Available for Contract",
+        showLocation: false,
+      }),
+    });
+    assert.equal(recDraftEdit.status, 200);
+    assert.equal(recDraftEdit.data.recruiterMode.headline, "Unpublished Draft Headline");
+
+    // Public route must NOT expose unpublished Recruiter Mode changes
+    const pubBeforeRec = await fetch(`${baseUrl}/api/public/portfolio`).then((r) => r.json());
+    assert.notEqual(pubBeforeRec.recruiterMode.headline, "Unpublished Draft Headline");
+
+    // Draft preview MUST expose unpublished Recruiter Mode changes
+    const prevRec = await api("/api/admin/preview/portfolio");
+    assert.equal(prevRec.status, 200);
+    assert.equal(prevRec.data.recruiterMode.headline, "Unpublished Draft Headline");
+
+    // Publish and confirm Recruiter Mode updates go live
+    const pubRecRes = await api("/api/admin/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notes: "Recruiter Mode test publish" }),
+    });
+    assert.equal(pubRecRes.status, 200);
+    const pubAfterRec = await fetch(`${baseUrl}/api/public/portfolio`).then((r) => r.json());
+    assert.equal(pubAfterRec.recruiterMode.headline, "Unpublished Draft Headline");
+    assert.equal(pubAfterRec.recruiterMode.availabilityStatus, "available-freelance");
+
+    // Generated Professional Profile A4 PDF endpoint
+    const recPdf = await fetch(`${baseUrl}/api/public/recruiter/profile.pdf?download=1`);
+    assert.equal(recPdf.status, 200);
+    assert.equal(recPdf.headers.get("content-type"), "application/pdf");
+    assert.ok((recPdf.headers.get("content-disposition") || "").includes("attachment"));
+    const recPdfBuf = Buffer.from(await recPdf.arrayBuffer());
+    assert.equal(recPdfBuf.toString("utf8").startsWith("%PDF-1.4"), true);
+
+    // Direct /uploads/resumes/* access must be blocked for visitors
+    const blockedResumeUpload = await fetch(`${baseUrl}/uploads/resumes/anything.pdf`);
+    assert.equal(blockedResumeUpload.status, 403);
+
+    // Contact form validation + submission + admin inbox
+    const badContact = await fetch(`${baseUrl}/api/public/contact`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "A", email: "bad-email", message: "short" }),
+    });
+    assert.equal(badContact.status, 400);
+
+    const okContact = await fetch(`${baseUrl}/api/public/contact`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Alex Hiring",
+        company: "Acme Labs",
+        email: "alex@acme.dev",
+        opportunityType: "Full-time position",
+        message: "We would love to discuss a Senior Full Stack role.",
+      }),
+    });
+    assert.equal(okContact.status, 201);
+
+    const adminInbox = await api("/api/admin/contact-submissions");
+    assert.equal(adminInbox.status, 200);
+    assert.ok(adminInbox.data.submissions.some((s) => s.email === "alex@acme.dev"));
+
+    // Anonymous analytics endpoint
+    const evtRes = await fetch(`${baseUrl}/api/public/analytics/event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: "recruiter_opened", source: "integration-test" }),
+    });
+    assert.equal(evtRes.status, 202);
+    const analyticsSummary = await api("/api/admin/analytics");
+    assert.equal(analyticsSummary.status, 200);
+    assert.ok(analyticsSummary.data.counts.recruiter_opened >= 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await handler.close();

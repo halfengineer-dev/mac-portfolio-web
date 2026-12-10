@@ -19,6 +19,7 @@ import {
 import CalendarAppIcon from "../../applications/calendar/components/CalendarAppIcon";
 import WeatherAppIcon from "../../applications/weather/components/WeatherAppIcon";
 import MusicAppIcon from "../../applications/music/components/MusicAppIcon";
+import AppIconBadge from "../ui/AppIconBadge";
 import { useMusicStore } from "../../applications/music/store/musicStore";
 import { useSafariStore } from "../../applications/safari/store/safariStore";
 import { useCmsStore } from "../../store/cmsStore";
@@ -26,6 +27,8 @@ import { useCmsStore } from "../../store/cmsStore";
 export default function Dock() {
   const windows = useDesktopStore((s) => s.windows);
   const focusedWindowId = useDesktopStore((s) => s.focusedWindowId);
+  const isLaunchpadOpen = useDesktopStore((s) => s.isLaunchpadOpen);
+  const toggleLaunchpad = useDesktopStore((s) => s.toggleLaunchpad);
   const openWindow = useDesktopStore((s) => s.openWindow);
   const focusWindow = useDesktopStore((s) => s.focusWindow);
   const minimizeWindow = useDesktopStore((s) => s.minimizeWindow);
@@ -221,7 +224,7 @@ export default function Dock() {
 
   const visiblePrimaryApps = useMemo(() => {
     if (!isMobile) return orderedPrimaryApps;
-    const mobileOrder = ["finder", "safari", "jikeleza", "swairaj", "faceonn", "appStore"];
+    const mobileOrder = ["finder", "launchpad", "safari", "jikeleza", "swairaj", "faceonn", "appStore"];
     const byId = new Map(orderedPrimaryApps.map((a) => [a.id, a]));
     return mobileOrder.map((id) => byId.get(id)).filter(Boolean);
   }, [isMobile, orderedPrimaryApps]);
@@ -236,6 +239,11 @@ export default function Dock() {
     setContextMenu(null);
     const el = iconRefs.current[idx];
     animateDockIconLaunch(el);
+
+    if (app.id === "launchpad") {
+      toggleLaunchpad();
+      return;
+    }
 
     if (app.id === "trash") {
       openWindow("finder", null, { finderLocation: "trash", finderFolderId: null });
@@ -635,10 +643,13 @@ export default function Dock() {
   };
 
   const renderDockButton = (app, idx, isPrimary = false) => {
+    const isLaunchpad = app.id === "launchpad";
     const win = app.kind === "window" ? windows[app.id] : null;
-    const isOpen = Boolean(win?.isOpen);
+    const isOpen = isLaunchpad ? isLaunchpadOpen : Boolean(win?.isOpen);
     const isMinimized = Boolean(win?.isMinimized);
-    const isFocused = app.kind === "window" && focusedWindowId === app.id && !isMinimized;
+    const isFocused = isLaunchpad
+      ? isLaunchpadOpen
+      : app.kind === "window" && focusedWindowId === app.id && !isMinimized;
     const isBeingDragged = draggingId === app.id;
 
     const tooltipPosClass =
@@ -717,18 +728,11 @@ export default function Dock() {
             <MusicAppIcon />
           </div>
         ) : (
-          <img
-            src={app.icon}
-            alt={app.name}
-            draggable={false}
-            style={{ width: iconPixelSize, height: iconPixelSize }}
-            className={`${
-              app.roundedSquircle
-                ? "object-cover rounded-[22%] ring-1 ring-black/15 dark:ring-white/20"
-                : "object-contain"
-            } drop-shadow-[0_6px_12px_rgba(0,0,0,0.32)] ${
-              isMinimized ? "opacity-80" : ""
-            }`}
+          <AppIconBadge
+            app={app}
+            sizePx={iconPixelSize}
+            variant="dock"
+            dimmed={isMinimized}
           />
         )}
 
@@ -751,7 +755,11 @@ export default function Dock() {
   };
 
   const isDockVisible =
-    !shouldAutoHide || dockHoverRevealed || Boolean(contextMenu) || Boolean(draggingId);
+    !shouldAutoHide ||
+    isLaunchpadOpen ||
+    dockHoverRevealed ||
+    Boolean(contextMenu) ||
+    Boolean(draggingId);
 
   const wrapperPosClass =
     effectivePosition === "left"
@@ -788,7 +796,7 @@ export default function Dock() {
         data-desktop-dock
         aria-label="macOS Dock"
         className={`${wrapperPosClass} pointer-events-none select-none transition-all duration-200 ease-out ${
-          hasFullscreenWindow ? "z-[9060]" : "z-[8500]"
+          hasFullscreenWindow ? "z-[9060]" : isLaunchpadOpen ? "z-[9030]" : "z-[8500]"
         } ${
           isDockVisible
             ? "translate-x-0 translate-y-0 opacity-100"
@@ -844,7 +852,19 @@ export default function Dock() {
             {contextMenu.app.name}
           </div>
 
-          {contextMenu.app.kind !== "window" ? (
+          {contextMenu.app.id === "launchpad" ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                toggleLaunchpad();
+                setContextMenu(null);
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--accent-primary)] hover:text-white"
+            >
+              {isLaunchpadOpen ? "Close Launchpad" : "Open Launchpad"}
+            </button>
+          ) : contextMenu.app.kind !== "window" ? (
             <button
               type="button"
               role="menuitem"

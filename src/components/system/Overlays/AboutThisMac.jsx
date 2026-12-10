@@ -1,12 +1,36 @@
+import { useState } from "react";
 import { Cpu, Globe, MapPin, ShieldCheck } from "lucide-react";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { useDesktopStore } from "../../../store/desktopStore";
 import { useCmsStore } from "../../../store/cmsStore";
+import { useMomentsStore } from "../../../applications/moments/store/momentsStore";
+import { selectNextMoment } from "../../../applications/moments/engine/momentsEngine";
 import WindowFrame from "../../windows/WindowFrame";
 
 export default function AboutThisMac() {
   const openWindow = useDesktopStore((s) => s.openWindow);
   const profile = useCmsStore((s) => s.data.profile);
+  const portfolioMoments = useCmsStore((s) => s.data.portfolioMoments);
+  const [secretRevealed, setSecretRevealed] = useState(false);
+
+  const handleSerialReveal = () => {
+    setSecretRevealed((v) => !v);
+    const mStore = useMomentsStore.getState();
+    mStore.unlockAboutMacEasterEgg();
+    const candidate = selectNextMoment({
+      config: portfolioMoments,
+      prefs: mStore.prefs,
+      session: mStore.session,
+      context: {
+        cmsData: useCmsStore.getState().data,
+        windows: useDesktopStore.getState().windows,
+      },
+      trigger: "about_mac_easter_egg",
+    });
+    if (candidate && !mStore.activeMoment) {
+      mStore.presentMoment(candidate, { manual: false, source: "about_mac_easter_egg" });
+    }
+  };
 
   const name = profile?.fullName || OWNER_PROFILE.name;
   const initials = name
@@ -86,10 +110,22 @@ export default function AboutThisMac() {
             <span className="opacity-60 flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" /> Serial
             </span>
-            <span className="font-mono text-[11px] opacity-80">
+            <button
+              type="button"
+              onClick={handleSerialReveal}
+              title="Click for build info"
+              className="font-mono text-[11px] opacity-80 hover:opacity-100 hover:text-[#007aff] transition-colors cursor-pointer"
+            >
               {sys?.serialNumber || OWNER_PROFILE.serialNumber}
-            </span>
+            </button>
           </div>
+          {secretRevealed && (
+            <div className="mt-2 px-2.5 py-2 rounded-[10px] bg-[#007aff]/10 border border-[#007aff]/20 text-[11px] text-left leading-relaxed">
+              <span className="font-semibold text-[#007aff]">Developer Note:</span> Crafted with React,
+              Tailwind CSS, Zustand, GSAP, and a custom Postgres CMS. Try <code className="font-mono">neofetch</code> or{" "}
+              <code className="font-mono">matrix</code> in Terminal!
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex items-center gap-2 w-full">

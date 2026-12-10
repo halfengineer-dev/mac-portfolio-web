@@ -6,7 +6,9 @@ import { useId } from "react";
 export default function WeatherAppIcon({ size = "md", className = "" }) {
   const uid = useId().replace(/:/g, "");
   const sizeClass =
-    size === "sm"
+    size === "xs" || size === "full"
+      ? "w-full h-full rounded-[22%]"
+      : size === "sm"
       ? "w-5 h-5 rounded-[5px]"
       : size === "lg"
       ? "w-12 h-12 rounded-[12px]"

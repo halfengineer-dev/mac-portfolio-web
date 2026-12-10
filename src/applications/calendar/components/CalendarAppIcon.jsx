@@ -11,19 +11,31 @@ export default function CalendarAppIcon({ size = "md", className = "" }) {
   const dayNum = now.getDate();
 
   const sizeClasses =
-    size === "sm"
+    size === "xs"
+      ? "w-full h-full rounded-[22%]"
+      : size === "full"
+      ? "w-full h-full rounded-[22%]"
+      : size === "sm"
       ? "w-5 h-5 rounded-[5px]"
       : size === "lg"
       ? "w-11 h-11 rounded-[11px]"
       : "w-9 h-9 sm:w-11 sm:h-11 rounded-[10px] sm:rounded-[11px]";
 
   const headerClasses =
-    size === "sm"
+    size === "xs"
+      ? "h-[30%] text-[4px]"
+      : size === "full"
+      ? "h-[28%] text-[8.5px]"
+      : size === "sm"
       ? "h-[6px] text-[4px]"
       : "h-[28%] text-[7px] sm:text-[8px]";
 
   const dayClasses =
-    size === "sm"
+    size === "xs"
+      ? "text-[9px]"
+      : size === "full"
+      ? "text-[26px]"
+      : size === "sm"
       ? "text-[9px]"
       : "text-[16px] sm:text-[19px]";
 

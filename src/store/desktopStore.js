@@ -11,7 +11,15 @@ import {
 } from "../applications/settings/store/settingsPersistence";
 import { WALLPAPER_CATALOG } from "../applications/settings/config/settingsConfig";
 import { fetchWallpaperLibrary, mergeWallpaperCatalog } from "../services/wallpaperLibrary";
+import { trackRecruiterEvent } from "../services/cmsClient";
 import { VALID_WALLPAPER_MODES } from "../utils/dynamicWallpaper";
+
+const isInitialRecruiterRoute = () =>
+  typeof window !== "undefined" &&
+  (window.location.pathname === "/recruiter" || window.location.pathname.startsWith("/recruiter/"));
+
+const getInitialRecruiterSection = () =>
+  typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") || null : null;
 
 const STORAGE_KEYS = {
   appearance: "sd_os_appearance_mode",
@@ -30,6 +38,8 @@ const STORAGE_KEYS = {
   desktopIcons: "sd_os_desktop_icons_v2",
   desktopHeroVisible: "sd_os_desktop_hero_v2",
   visitorOverrides: "sd_os_visitor_overrides_v1",
+  recruiterPromptDismissed: "sd_os_recruiter_prompt_dismissed_v1",
+  launchpadLayout: "sd_os_launchpad_layout_v1",
 };
 
 const safeReadStorage = (key, fallback) => {
@@ -143,6 +153,9 @@ function resolveSettingsNavigation(tabOrRoute) {
   if (tabOrRoute === "datetime") return { screen: "general", subScreen: "dateTime" };
   if (tabOrRoute === "about") return { screen: "general", subScreen: "about" };
   if (tabOrRoute === "connectivity") return { screen: "wifi", subScreen: null };
+  if (tabOrRoute === "moments" || tabOrRoute === "portfolioMoments") {
+    return { screen: "notifications", subScreen: "moments" };
+  }
   return { screen: tabOrRoute, subScreen: null };
 }
 
@@ -184,7 +197,18 @@ export const useDesktopStore = create((set, get) => ({
   hasVisitedBefore: initialHasVisited,
   startupSoundEnabled: initialStartupSound,
   startupMode: initialHasVisited ? "short" : "full", // 'full' | 'short' | 'replay'
-  startupPhase: initialShowStartup ? "booting" : "complete", // 'booting' | 'revealing' | 'complete'
+  startupPhase: isInitialRecruiterRoute()
+    ? "complete"
+    : initialShowStartup
+    ? "booting"
+    : "complete", // 'booting' | 'revealing' | 'complete'
+
+  // ---------------------------------------------------------------------------
+  // Recruiter Mode State
+  // ---------------------------------------------------------------------------
+  recruiterModeOpen: isInitialRecruiterRoute(),
+  recruiterModeSection: isInitialRecruiterRoute() ? getInitialRecruiterSection() : null,
+  recruiterPromptDismissed: safeReadStorage(STORAGE_KEYS.recruiterPromptDismissed, false),
   // ---------------------------------------------------------------------------
   // Windows & Active App Management
   // ---------------------------------------------------------------------------
@@ -211,6 +235,8 @@ export const useDesktopStore = create((set, get) => ({
   terminalTab: "skills", // 'skills' | 'experience' | 'education'
   terminalLaunchTrigger: 0,
   terminalPendingCommand: null,
+  terminalDraftTrigger: 0,
+  terminalDraftCommand: null,
   terminalExpandTrigger: 0,
   terminalLaunchOrigin: null,
   terminalExpandedFromWidget: false,
@@ -232,7 +258,9 @@ export const useDesktopStore = create((set, get) => ({
   isNotificationCenterOpen: false,
   isControlCenterOpen: false,
   isSpotlightOpen: false,
+  isLaunchpadOpen: false,
   isForceQuitOpen: false,
+  launchpadVisitorLayout: safeReadStorage("sd_os_launchpad_layout_v1", null),
   powerState: "active", // 'active' | 'sleep' | 'restarting' | 'shutdown' | 'locked'
 
   // ---------------------------------------------------------------------------
@@ -443,6 +471,7 @@ export const useDesktopStore = create((set, get) => ({
       isSpotlightOpen: true,
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
+      isLaunchpadOpen: false,
       activeMenu: null,
     });
   },
@@ -453,11 +482,53 @@ export const useDesktopStore = create((set, get) => ({
       isSpotlightOpen: next,
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
+      ...(next ? { isLaunchpadOpen: false } : {}),
       activeMenu: null,
     });
   },
 
   closeSpotlight: () => set({ isSpotlightOpen: false }),
+
+  openLaunchpad: () => {
+    set({
+      isLaunchpadOpen: true,
+      activeMenu: null,
+      isNotificationCenterOpen: false,
+      isControlCenterOpen: false,
+      isSpotlightOpen: false,
+      isForceQuitOpen: false,
+    });
+  },
+
+  closeLaunchpad: () => set({ isLaunchpadOpen: false }),
+
+  toggleLaunchpad: () => {
+    const next = !get().isLaunchpadOpen;
+    set({
+      isLaunchpadOpen: next,
+      activeMenu: null,
+      isNotificationCenterOpen: false,
+      isControlCenterOpen: false,
+      isSpotlightOpen: false,
+      isForceQuitOpen: false,
+    });
+  },
+
+  setLaunchpadVisitorLayout: (layout) => {
+    safeWriteStorage(STORAGE_KEYS.launchpadLayout, layout);
+    set({ launchpadVisitorLayout: layout });
+  },
+
+  resetLaunchpadVisitorLayout: () => {
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.launchpadLayout);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ launchpadVisitorLayout: null });
+  },
 
   openForceQuit: () => {
     set({
@@ -466,10 +537,53 @@ export const useDesktopStore = create((set, get) => ({
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
       isSpotlightOpen: false,
+      isLaunchpadOpen: false,
     });
   },
 
   closeForceQuit: () => set({ isForceQuitOpen: false }),
+
+  enterRecruiterMode: ({ section = null, source = "desktop", skipHistory = false } = {}) => {
+    set({
+      recruiterModeOpen: true,
+      recruiterModeSection: section || null,
+      activeMenu: null,
+      isNotificationCenterOpen: false,
+      isControlCenterOpen: false,
+      isSpotlightOpen: false,
+      isLaunchpadOpen: false,
+      isForceQuitOpen: false,
+    });
+    if (!skipHistory && typeof window !== "undefined") {
+      const search = window.location.search || "";
+      const hash = section ? `#${section}` : "";
+      const nextUrl = `/recruiter${search}${hash}`;
+      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
+        window.history.pushState({ recruiterMode: true, section }, "", nextUrl);
+      }
+    }
+    trackRecruiterEvent("recruiter_opened", { source });
+  },
+
+  exitRecruiterMode: ({ skipHistory = false } = {}) => {
+    set({
+      recruiterModeOpen: false,
+      recruiterModeSection: null,
+    });
+    if (!skipHistory && typeof window !== "undefined") {
+      const search = window.location.search || "";
+      const nextUrl = `/${search}`;
+      if (window.location.pathname.startsWith("/recruiter")) {
+        window.history.pushState({ recruiterMode: false }, "", nextUrl);
+      }
+    }
+    trackRecruiterEvent("recruiter_exited");
+  },
+
+  dismissRecruiterPrompt: () => {
+    safeWriteStorage(STORAGE_KEYS.recruiterPromptDismissed, true);
+    set({ recruiterPromptDismissed: true });
+  },
 
   closeTopmostOverlay: () => {
     const state = get();
@@ -491,6 +605,10 @@ export const useDesktopStore = create((set, get) => ({
     }
     if (state.activeMenu) {
       set({ activeMenu: null });
+      return true;
+    }
+    if (state.isLaunchpadOpen) {
+      set({ isLaunchpadOpen: false });
       return true;
     }
     return false;
@@ -567,6 +685,7 @@ export const useDesktopStore = create((set, get) => ({
       hiddenApps: nextHidden,
       recentItems: updatedRecent,
       activeMenu: null,
+      isLaunchpadOpen: false,
     };
 
     if (options.finderLocation) {
@@ -583,6 +702,10 @@ export const useDesktopStore = create((set, get) => ({
     if (options.terminalCommand) {
       updates.terminalLaunchTrigger = (state.terminalLaunchTrigger || 0) + 1;
       updates.terminalPendingCommand = options.terminalCommand;
+    }
+    if (options.terminalDraftCommand) {
+      updates.terminalDraftTrigger = (state.terminalDraftTrigger || 0) + 1;
+      updates.terminalDraftCommand = options.terminalDraftCommand;
     }
     if (id === "terminal") {
       if (options.launchOrigin) {
@@ -823,6 +946,7 @@ export const useDesktopStore = create((set, get) => ({
   setFinderSelectedItem: (itemId) => set({ finderSelectedItemId: itemId }),
   setTerminalTab: (tab) => set({ terminalTab: tab }),
   clearTerminalPendingCommand: () => set({ terminalPendingCommand: null }),
+  clearTerminalDraftCommand: () => set({ terminalDraftCommand: null }),
   setTerminalWidgetHidden: (hidden) => set({ terminalWidgetHidden: Boolean(hidden) }),
   clearTerminalLaunchOrigin: (trigger) =>
     set((s) =>
@@ -1306,6 +1430,7 @@ export const useDesktopStore = create((set, get) => ({
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
       isSpotlightOpen: false,
+      isLaunchpadOpen: false,
       isForceQuitOpen: false,
     }),
 
@@ -1316,6 +1441,7 @@ export const useDesktopStore = create((set, get) => ({
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
       isSpotlightOpen: false,
+      isLaunchpadOpen: false,
       isForceQuitOpen: false,
     });
     setTimeout(() => {
@@ -1695,6 +1821,7 @@ export const useDesktopStore = create((set, get) => ({
       });
     }
     get().resetSystemSettings();
+    get().resetLaunchpadVisitorLayout();
     set({ recentSearches: [] });
   },
 
@@ -1760,6 +1887,7 @@ export const useDesktopStore = create((set, get) => ({
       isNotificationCenterOpen: false,
       isControlCenterOpen: false,
       isSpotlightOpen: false,
+      isLaunchpadOpen: false,
       isForceQuitOpen: false,
     }),
 }));

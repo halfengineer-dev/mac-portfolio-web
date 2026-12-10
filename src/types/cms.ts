@@ -181,6 +181,7 @@ export interface ProjectItem {
   showOnDesktop: boolean;
   showInListing: boolean;
   showInSafari: boolean;
+  showInRecruiter?: boolean;
   keyFeatures: string[];
   highlights?: string[];
   challenges: string;
@@ -511,6 +512,236 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export type RecruiterAvailabilityCode =
+  | "open-to-opportunities"
+  | "available-freelance"
+  | "currently-employed"
+  | "not-actively-looking";
+
+export interface RecruiterSectionConfig {
+  id:
+    | "hero"
+    | "summary"
+    | "skills"
+    | "experience"
+    | "projects"
+    | "education"
+    | "achievements"
+    | "resume"
+    | "contact";
+  label: string;
+  heading: string;
+  description: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface RecruiterAchievementItem {
+  id: string;
+  title: string;
+  metric: string;
+  description: string;
+  supportingExplanation: string;
+  relatedProject: string;
+  evidenceUrl: string;
+  category: string;
+  visible: boolean;
+}
+
+export interface RecruiterModeConfig {
+  enabled: boolean;
+  pageTitle: string;
+  headline: string;
+  summary: string;
+  profileImage: string;
+  availabilityStatus: RecruiterAvailabilityCode;
+  availabilityLabel: string;
+  preferredEmploymentTypes: string[];
+  showLocation: boolean;
+  yearsOfExperience: string;
+  primaryFocus: string;
+  specializations: string[];
+  industries: string[];
+  careerInterests: string[];
+  sections: RecruiterSectionConfig[];
+  featuredProjectIds: string[];
+  featuredSkillIds: string[];
+  hiddenExperienceIds: string[];
+  achievements: RecruiterAchievementItem[];
+  showContactForm: boolean;
+  preferredContactMethod: string;
+  contactSectionHeading: string;
+  contactSectionSubheading: string;
+  defaultTheme: "auto" | "light" | "dark";
+  accentColor: string;
+  profilePresentation: "elevated-card" | "editorial-split" | "compact-header";
+  sectionLayout: "spacious" | "compact";
+  seo: {
+    pageTitle: string;
+    metaDescription: string;
+    ogImage: string;
+  };
+}
+
+export interface ContactSubmission {
+  id: string;
+  name: string;
+  company: string;
+  email: string;
+  opportunityType: string;
+  message: string;
+  source: string;
+  status: "new" | "reviewed" | "archived";
+  createdAt: string;
+}
+
+export type MomentCategory =
+  | "personal"
+  | "project"
+  | "engineering"
+  | "tip"
+  | "easter_egg"
+  | "resume"
+  | "announcement";
+
+export type MomentTemplate = "compact" | "standard" | "interactive" | "discovery_sequence";
+
+export type MomentTrigger =
+  | "ambient"
+  | "desktop_idle"
+  | "finder_open"
+  | "terminal_open"
+  | "project_open"
+  | "experience_resume_gap"
+  | "multi_app_session"
+  | "spotlight_first_use"
+  | "about_mac_easter_egg";
+
+export type MomentAudience =
+  | "all"
+  | "desktop"
+  | "mobile"
+  | "first_time"
+  | "returning"
+  | "finder_explorer"
+  | "terminal_explorer"
+  | "project_explorer"
+  | "professional_explorer";
+
+export interface MomentAction {
+  label: string;
+  destinationType: string;
+  target: string;
+  prefillOnly?: boolean;
+  fallbackTarget?: string;
+}
+
+export interface MomentSequenceStep {
+  badge?: string;
+  title: string;
+  body: string;
+}
+
+export interface PortfolioMomentItem {
+  id: string;
+  internalName: string;
+  title: string;
+  description: string;
+  category: MomentCategory;
+  template: MomentTemplate;
+  icon: string;
+  sourceApp: string;
+  categoryLabel: string;
+  imageUrl?: string;
+  primaryAction: MomentAction | null;
+  secondaryAction?: MomentAction | null;
+  sequenceSteps?: MomentSequenceStep[];
+  priority: number;
+  displayOrder: number;
+  enabled: boolean;
+  status: ContentStatus;
+  startDate: string | null;
+  endDate: string | null;
+  frequency: "once_ever" | "once_per_session" | "normal" | "low";
+  maxImpressionsPerSession: number;
+  maxImpressionsTotal: number;
+  dismissBehavior: "cooldown" | "permanent" | "session";
+  cooldownMinutes: number;
+  trigger: MomentTrigger;
+  targetApp: string;
+  projectSlug: string;
+  targetAudience: MomentAudience;
+  isOneTime: boolean;
+}
+
+export interface PortfolioMomentsSchedulerConfig {
+  initialDelayMinSec: number;
+  initialDelayMaxSec: number;
+  minIntervalSec: number;
+  maxIntervalSec: number;
+  maxPerSession: number;
+  maxProjectPerSession: number;
+  maxResumePerSession: number;
+  minCooldownSec: number;
+  idleThresholdSec: number;
+  desktopIdleTriggerSec: number;
+  projectDelaySec: number;
+  autoDismissSec: number;
+  mobileBehavior: "compact" | "reduced" | "disabled";
+  pauseDuringActiveTyping: boolean;
+}
+
+export interface PortfolioMomentsConfig {
+  enabled: boolean;
+  scheduler: PortfolioMomentsSchedulerConfig;
+  moments: PortfolioMomentItem[];
+}
+
+export interface PortfolioMomentsAnalyticsSummary {
+  totals: {
+    impressions: number;
+    clicks: number;
+    dismissals: number;
+    snoozes: number;
+    ctr: number;
+  };
+  byMoment: Array<{
+    momentId: string;
+    impressions: number;
+    clicks: number;
+    dismissals: number;
+    ctr: number;
+  }>;
+  topViewed: Array<{ momentId: string; impressions: number }>;
+  topClicked: Array<{ momentId: string; clicks: number }>;
+}
+
+export interface LaunchpadAppSettings {
+  id: string;
+  visibleInLaunchpad: boolean;
+  name: string;
+  category: string;
+  description: string;
+  keywords: string[];
+  order: number;
+}
+
+export interface LaunchpadFolderConfig {
+  id: string;
+  name: string;
+  appIds: string[];
+  order: number;
+}
+
+export interface LaunchpadConfig {
+  desktopColumns: number;
+  iconSize: number;
+  showPageIndicators: boolean;
+  apps: Record<string, LaunchpadAppSettings>;
+  folders: LaunchpadFolderConfig[];
+  pages: string[][];
+}
+
 export interface CmsPortfolioPayload {
   mode: "published" | "draft";
   isPreview?: boolean;
@@ -546,4 +777,7 @@ export interface CmsPortfolioPayload {
   desktopConfig: DesktopConfig;
   seo: SeoSettings;
   appearance: AppearanceSettings;
+  recruiterMode?: RecruiterModeConfig;
+  portfolioMoments?: PortfolioMomentsConfig;
+  launchpad?: LaunchpadConfig;
 }

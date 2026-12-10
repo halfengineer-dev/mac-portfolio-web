@@ -8,6 +8,7 @@ import {
 } from "../../constants/systemData";
 import { techStack } from "#constants";
 import { useCmsStore } from "../../store/cmsStore";
+import { useMomentsStore } from "../../applications/moments/store/momentsStore";
 import WindowFrame from "./WindowFrame";
 
 export default function ResumeWindow() {
@@ -88,6 +89,7 @@ export default function ResumeWindow() {
             href={versionedUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => useMomentsStore.getState().recordResumeConsumed()}
             className="px-2.5 py-1 rounded-[7px] bg-black/7 dark:bg-white/12 hover:bg-black/12 text-[11.5px] font-medium flex items-center gap-1"
           >
             <ExternalLink className="w-3 h-3" />
@@ -96,6 +98,7 @@ export default function ResumeWindow() {
           <a
             href={downloadUrl}
             download={resumeFilename}
+            onClick={() => useMomentsStore.getState().recordResumeConsumed()}
             className="px-2.5 py-1 rounded-[7px] bg-[#007aff] text-white hover:opacity-95 text-[11.5px] font-medium flex items-center gap-1"
           >
             <Download className="w-3 h-3" />
