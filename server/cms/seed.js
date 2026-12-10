@@ -49,6 +49,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
   if (profileRow) {
     await ensureThreeProjectsPortfolio(db, compilePayloadFn, now);
     await ensureDockLayoutSynced(db, compilePayloadFn, now);
+    await ensureResumeProfileSynced(db, compilePayloadFn, now);
     return;
   }
 
@@ -1130,6 +1131,212 @@ async function ensureDockLayoutSynced(db, compilePayloadFn, now) {
       `UPDATE dock_applications SET dock_order = $1, updated_at = $2 WHERE app_id = 'trash'`,
       [DOCK_PRIMARY_APPS.length + 1, now]
     );
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function ensureResumeProfileSynced(db, compilePayloadFn, now) {
+  const existingProfile = await queryOne(
+    db,
+    "SELECT value_json FROM cms_kv WHERE key = 'personal_profile'"
+  );
+  const p = existingProfile?.value_json || {};
+  const needsSync =
+    p.email === "souravdubey.dev@gmail.com" ||
+    p.website === "https://souravdubey.dev" ||
+    p.profileAvatar === "/images/adrian.jpg";
+  if (!needsSync) return;
+
+  await runInTransaction(db, async (client) => {
+    const aboutTxt = locations.about.children.find((c) => c.fileType === "txt");
+    const aboutContent = (aboutTxt?.description || []).join("\n\n");
+
+    await setKv(
+      client,
+      "personal_profile",
+      {
+        ...p,
+        fullName: OWNER_PROFILE.name,
+        professionalTitle: OWNER_PROFILE.role,
+        shortHeadline: "Software Engineer · Full Stack & React Native",
+        description:
+          "Software Engineer at Nature Forever Sciences Pvt. Ltd. based in Ludhiana, Punjab, India.",
+        shortIntroduction: aboutTxt?.description?.[0] || p.shortIntroduction || "",
+        fullBiography: aboutContent || p.fullBiography || "",
+        location: OWNER_PROFILE.location,
+        timezone: OWNER_PROFILE.timezone,
+        profileImage: "/images/profile.png",
+        profileAvatar: "/images/profile.png",
+        currentProfessionalStatus: OWNER_PROFILE.availability,
+        email: OWNER_PROFILE.email,
+        phone: OWNER_PROFILE.phone,
+        website: OWNER_PROFILE.website,
+        showEmailPublic: true,
+        showPhonePublic: true,
+        hero: {
+          ...(p.hero || {}),
+          mainNameText: "SOURAV DUBEY",
+          subtitle: "SOFTWARE ENGINEER · FULL STACK · REACT NATIVE",
+          professionLabels: [...OWNER_PROFILE.roles],
+        },
+      },
+      now
+    );
+
+    const existingAbout = await queryOne(
+      client,
+      "SELECT value_json FROM cms_kv WHERE key = 'about_meta'"
+    );
+    await setKv(
+      client,
+      "about_meta",
+      {
+        ...(existingAbout?.value_json || {}),
+        sectionTitle: "About Sourav Dubey",
+        shortIntroduction: aboutTxt?.description?.[0] || "",
+        detailedBiography: aboutContent,
+        careerJourney:
+          "Graduated with a B.Tech in CSE from Guru Nanak Dev Engineering College (CGPA 8.07), worked as a Web Developer at ToXsl Technologies, and now builds production web, mobile, and Web3 apps as a Software Engineer at Nature Forever Sciences Pvt. Ltd.",
+        educationSummary:
+          "B.Tech in Computer Science and Engineering · Guru Nanak Dev Engineering College (CGPA: 8.07)",
+        achievements: [
+          "Global Rank 805 / 29,608 in LeetCode Bi-Weekly Contest 112",
+          "Contest rating of 1657 (Max) & 800+ LeetCode questions solved",
+          "Specialist at Code Studio (Code360)",
+        ],
+      },
+      now
+    );
+
+    await client.query("DELETE FROM experiences");
+    for (let idx = 0; idx < EXPERIENCE_ITEMS.length; idx += 1) {
+      const exp = EXPERIENCE_ITEMS[idx];
+      const [startDate, rawEnd] = String(exp.period || "").split(/[–-]/).map((s) => s.trim());
+      const isCurrent = /present/i.test(rawEnd || "");
+      await client.query(
+        `INSERT INTO experiences (id, company, job_title, employment_type, start_date, end_date, is_current, location, logo_url, description, responsibilities_json, technologies_json, company_website, display_order, visible, status, updated_at)
+         VALUES ($1, $2, $3, 'Full-time', $4, $5, $6, $7, NULL, $8, $9::jsonb, $10::jsonb, NULL, $11, TRUE, 'published', $12)`,
+        [
+          exp.id,
+          exp.company,
+          exp.role,
+          startDate || "2024",
+          isCurrent ? null : rawEnd || "",
+          isCurrent,
+          exp.location || "",
+          exp.highlights[0] || "",
+          JSON.stringify(exp.highlights || []),
+          JSON.stringify(exp.tags || []),
+          idx,
+          now,
+        ]
+      );
+    }
+
+    await client.query("DELETE FROM educations");
+    for (let idx = 0; idx < EDUCATION_ITEMS.length; idx += 1) {
+      const edu = EDUCATION_ITEMS[idx];
+      const parts = String(edu.period || "").split(/[–-]/).map((s) => s.trim());
+      await client.query(
+        `INSERT INTO educations (id, institution, degree, field_of_study, start_year, end_year, grade, description, logo_url, display_order, visible, status, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, TRUE, 'published', $10)`,
+        [
+          edu.id,
+          edu.institution,
+          edu.degree,
+          edu.focus || "",
+          parts[0] || "2020",
+          parts[1] || parts[0] || "2024",
+          edu.grade || "",
+          edu.location || "",
+          idx,
+          now,
+        ]
+      );
+    }
+
+    await client.query("DELETE FROM skills");
+    let skillOrder = 0;
+    for (const group of techStack) {
+      for (const item of group.items) {
+        await client.query(
+          `INSERT INTO skills (id, name, category, icon, proficiency, show_proficiency, description, display_order, visible, status, updated_at)
+           VALUES ($1, $2, $3, NULL, NULL, FALSE, $4, $5, TRUE, 'published', $6)`,
+          [
+            `skill-${sanitizeSlug(group.category)}-${sanitizeSlug(item)}`,
+            item,
+            group.category,
+            `${group.category} stack`,
+            skillOrder++,
+            now,
+          ]
+        );
+      }
+    }
+
+    await client.query("DELETE FROM social_links");
+    for (let idx = 0; idx < socials.length; idx += 1) {
+      const s = socials[idx];
+      await client.query(
+        `INSERT INTO social_links (id, platform, label, url, icon, bg_color, display_order, visible, status, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, 'published', $8)`,
+        [`social-${s.id}`, s.text, s.text, s.link, s.icon, s.bg || "#24292f", idx, now]
+      );
+    }
+
+    await client.query(
+      `UPDATE safari_links SET url = $1, updated_at = $2 WHERE id = 'fav-github'`,
+      [OWNER_PROFILE.github, now]
+    );
+    await client.query(
+      `UPDATE safari_links SET url = $1, updated_at = $2 WHERE id = 'fav-linkedin'`,
+      [OWNER_PROFILE.linkedin, now]
+    );
+    await client.query(
+      `UPDATE projects SET github_url = $1, updated_at = $2 WHERE github_url LIKE '%github.com/souravdubey%'`,
+      [OWNER_PROFILE.github, now]
+    );
+    await client.query(
+      `UPDATE projects SET live_url = $1, updated_at = $2 WHERE id = 'ek-pehal' AND (live_url IS NULL OR live_url = '')`,
+      ["https://apps.apple.com/in/app/ek-pehal/id6781161002", now]
+    );
+    await client.query(
+      `UPDATE finder_documents SET image_url = '/images/profile.png', updated_at = $1 WHERE id = 'doc-about-portrait'`,
+      [now]
+    );
+    await client.query(
+      `UPDATE finder_documents SET subtitle = $1, draft_content = $2, published_content = $2, image_url = '/images/profile.png', updated_at = $3 WHERE id = 'doc-about-txt'`,
+      [aboutTxt?.subtitle || `${OWNER_PROFILE.name} — ${OWNER_PROFILE.role}`, aboutContent, now]
+    );
+
+    const existingSeo = await queryOne(
+      client,
+      "SELECT value_json FROM cms_kv WHERE key = 'seo_settings'"
+    );
+    if (existingSeo?.value_json) {
+      await setKv(
+        client,
+        "seo_settings",
+        {
+          ...existingSeo.value_json,
+          canonicalUrl: OWNER_PROFILE.website,
+        },
+        now
+      );
+    }
+
+    await setKv(client, "articles", blogPosts, now);
 
     const prevSnap = await queryOne(
       client,
