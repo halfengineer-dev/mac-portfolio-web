@@ -286,4 +286,22 @@ export default defineConfig({
       "#windows": resolve(dirname(fileURLToPath(import.meta.url)), "src/utils"),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-icons",
+              test: /node_modules\/lucide-react\//,
+            },
+            {
+              name: "vendor-gsap",
+              test: /node_modules\/gsap\//,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

@@ -109,7 +109,7 @@ export default function JikelezaPreview({ deviceProfile, resetNonce, registerCon
     if (store.screen !== "splash") return undefined;
     const t = setTimeout(() => {
       useJikelezaPreviewStore.getState().navigate("onboarding");
-    }, 950);
+    }, 450);
     return () => clearTimeout(t);
   }, [store.screen]);
 

@@ -14,11 +14,15 @@ export default function EmulatorLoading({
 
   useEffect(() => {
     if (mode !== "loading") return undefined;
-    const t1 = setTimeout(() => setProgress(68), 110);
-    const t2 = setTimeout(() => setProgress(94), 240);
+    const t1 = setTimeout(() => setProgress(62), 80);
+    const t2 = setTimeout(() => setProgress(88), 220);
+    const t3 = setTimeout(() => setProgress(96), 700);
+    const t4 = setTimeout(() => setProgress(99), 1800);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
     };
   }, [mode]);
 

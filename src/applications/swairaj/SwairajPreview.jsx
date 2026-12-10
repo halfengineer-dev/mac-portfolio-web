@@ -104,7 +104,7 @@ export default function SwairajPreview({
     if (store.screen !== "splash") return undefined;
     const t = setTimeout(() => {
       useSwairajPreviewStore.getState().navigate("onboarding");
-    }, 950);
+    }, 450);
     return () => clearTimeout(t);
   }, [store.screen]);
 

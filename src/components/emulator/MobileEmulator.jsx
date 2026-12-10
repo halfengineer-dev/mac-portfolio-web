@@ -92,6 +92,7 @@ export default function MobileEmulator({
   screenBgClass = "bg-white",
   fullBleedSystemBars = false,
   overlayStatusBar = false,
+  preloadApp,
   renderApp,
 }) {
   const config = getPreviewConfig(appId);
@@ -233,14 +234,32 @@ export default function MobileEmulator({
     return () => ctx.revert();
   }, [isFloatingVisible]);
 
-  // Brief progressive loading transition when "Launch" or "Restart" is triggered
+  // Progressive loading transition when "Launch" or "Restart" is triggered:
+  // awaits the lazy preview module so we transition smoothly once ready without hanging.
   useEffect(() => {
     if (appState?.bootPhase !== "loading") return undefined;
-    const t = setTimeout(() => {
-      setBootPhase(appId, "ready", { error: null });
-    }, 360);
-    return () => clearTimeout(t);
-  }, [appId, appState?.bootPhase, setBootPhase]);
+    let cancelled = false;
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 140));
+    const preloadPromise =
+      typeof preloadApp === "function"
+        ? preloadApp().catch((err) => {
+            if (!cancelled) setBootPhase(appId, "error", { error: err });
+            throw err;
+          })
+        : Promise.resolve();
+
+    Promise.all([minDelay, preloadPromise])
+      .then(() => {
+        if (!cancelled) {
+          setBootPhase(appId, "ready", { error: null });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appId, appState?.bootPhase, preloadApp, setBootPhase]);
 
   const handleLaunch = useCallback(() => {
     setScreenSleeping(false);

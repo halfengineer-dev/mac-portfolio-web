@@ -1,12 +1,31 @@
-import { lazy } from "react";
+import { lazy, useEffect } from "react";
 import MobileEmulator from "../../components/emulator/MobileEmulator";
 import { useSwairajPreviewStore } from "./store/swairajPreviewStore";
 
-const SwairajPreview = lazy(() => import("./SwairajPreview"));
+const loadSwairajPreview = () => import("./SwairajPreview");
+const SwairajPreview = lazy(loadSwairajPreview);
+
+const PREFETCH_IMAGES = [
+  "/images/apps/swairaj/splash-screen.png",
+  "/images/apps/swairaj/onboarding1.webp",
+];
 
 export default function SwairajEmulatorWindow() {
   const scheme = useSwairajPreviewStore((s) => s.scheme);
   const screen = useSwairajPreviewStore((s) => s.screen);
+
+  // Warm the lazy preview chunk & splash/first-onboarding assets while user views App Preview card
+  useEffect(() => {
+    loadSwairajPreview().catch(() => {});
+    if (typeof Image !== "undefined") {
+      PREFETCH_IMAGES.forEach((src) => {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+      });
+    }
+  }, []);
+
   const isOnboarding = screen === "onboarding";
   const isSplash = screen === "splash";
   const isAuthScreen = screen === "guest-auth" || screen === "signup" || screen === "otp";
@@ -28,6 +47,7 @@ export default function SwairajEmulatorWindow() {
       }
       fullBleedSystemBars={isFullBleed}
       overlayStatusBar={isFullBleed}
+      preloadApp={loadSwairajPreview}
       renderApp={(props) => <SwairajPreview {...props} />}
     />
   );
