@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
-import { dockApps, locations } from "#constants";
+import { dockApps } from "#constants";
 import { selectHasFullscreenWindow, useDesktopStore } from "../../store/desktopStore";
 import { useOutsideClick } from "../../hooks/useOutsideClick";
 import {
@@ -43,12 +43,13 @@ export default function Dock() {
   const setDockOrder = useDesktopStore((s) => s.setDockOrder);
   const resetDockOrder = useDesktopStore((s) => s.resetDockOrder);
 
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== "undefined" ? window.innerWidth < 640 : false
+  const [viewportWidth, setViewportWidth] = useState(
+    typeof window !== "undefined" ? window.innerWidth : 1024
   );
+  const isMobile = viewportWidth < 640;
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 640);
+    const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -178,44 +179,57 @@ export default function Dock() {
     return () => window.removeEventListener("keydown", onEsc);
   }, [contextMenu]);
 
-  const trashApp = dockApps.find((a) => a.id === "trash");
-
-  const secondaryRecentApps = [];
-  if (dockShowRecents) {
-    const primaryIds = new Set(DOCK_PRIMARY_APPS.map((a) => a.id));
-    primaryIds.add("systemSettings");
-    primaryIds.add("trash");
-    for (const r of recentItems) {
-      if (!primaryIds.has(r.id) && !secondaryRecentApps.some((x) => x.id === r.id)) {
-        if (r.id === "aboutThisMac") {
-          secondaryRecentApps.push({ id: "aboutThisMac", name: "About This Mac", icon: "/images/finder.png", kind: "window" });
-        } else if (r.id === "portfolioHelp") {
-          secondaryRecentApps.push({ id: "portfolioHelp", name: "Help", icon: "/images/plain.png", kind: "window" });
+  const systemApps = useMemo(() => {
+    const trashApp = dockApps.find((a) => a.id === "trash");
+    const secondaryRecentApps = [];
+    if (dockShowRecents) {
+      const primaryIds = new Set(DOCK_PRIMARY_APPS.map((a) => a.id));
+      primaryIds.add("systemSettings");
+      primaryIds.add("trash");
+      for (const r of recentItems) {
+        if (!primaryIds.has(r.id) && !secondaryRecentApps.some((x) => x.id === r.id)) {
+          if (r.id === "aboutThisMac") {
+            secondaryRecentApps.push({ id: "aboutThisMac", name: "About This Mac", icon: "/images/finder.png", kind: "window" });
+          } else if (r.id === "portfolioHelp") {
+            secondaryRecentApps.push({ id: "portfolioHelp", name: "Help", icon: "/images/plain.png", kind: "window" });
+          }
         }
+        if (secondaryRecentApps.length >= 1) break;
       }
-      if (secondaryRecentApps.length >= 1) break;
     }
-  }
 
-  const systemApps = [
-    ...secondaryRecentApps,
-    {
-      id: "systemSettings",
-      name: "Settings",
-      icon: "/images/settings-dock.png",
-      kind: "window",
-    },
-    ...(trashApp
-      ? [
-          {
-            id: "trash",
-            name: "Archive",
-            icon: `/images/${trashApp.icon}`,
-            kind: "trash",
-          },
-        ]
-      : []),
-  ];
+    return [
+      ...secondaryRecentApps,
+      {
+        id: "systemSettings",
+        name: "Settings",
+        icon: "/images/settings-dock.png",
+        kind: "window",
+      },
+      ...(trashApp
+        ? [
+            {
+              id: "trash",
+              name: "Archive",
+              icon: `/images/${trashApp.icon}`,
+              kind: "trash",
+            },
+          ]
+        : []),
+    ];
+  }, [dockShowRecents, recentItems]);
+
+  const visiblePrimaryApps = useMemo(() => {
+    if (!isMobile) return orderedPrimaryApps;
+    const mobileOrder = ["finder", "safari", "jikeleza", "swairaj", "faceonn", "appStore"];
+    const byId = new Map(orderedPrimaryApps.map((a) => [a.id, a]));
+    return mobileOrder.map((id) => byId.get(id)).filter(Boolean);
+  }, [isMobile, orderedPrimaryApps]);
+
+  const visibleSystemApps = useMemo(
+    () => (isMobile ? systemApps.filter((a) => a.id === "systemSettings") : systemApps),
+    [isMobile, systemApps]
+  );
 
   const handleAppClick = (app, idx) => {
     if (suppressClickRef.current) return;
@@ -228,47 +242,44 @@ export default function Dock() {
       return;
     }
 
-    const liveLocations = useCmsStore.getState().data?.finder?.locations || locations;
-
-    if (app.id === "vscode") {
-      const workChildren = liveLocations?.work?.children || locations.work.children;
-      const targetFolder =
-        workChildren.find(
-          (item) =>
-            item.kind === "folder" &&
-            String(item.name || "").toLowerCase().includes("jikeleza")
-        ) ||
-        workChildren.find((item) => item.kind === "folder") ||
-        { id: 5 };
-      openWindow("finder", null, {
-        finderLocation: "work",
-        finderFolderId: targetFolder.id,
-        recentLabel: `VS Code — ${targetFolder.name || "Projects"}`,
-      });
-      return;
-    }
-
-    if (app.id === "notion") {
-      const aboutChildren = liveLocations?.about?.children || locations.about.children;
-      const aboutDoc =
-        aboutChildren.find((item) => item.fileType === "txt" || item.fileType === "md") ||
-        locations.about.children[2];
-      openWindow("txtfile", aboutDoc, {
-        recentLabel: `Notion — ${aboutDoc?.name || "About Me"}`,
-      });
-      return;
-    }
-
-    if (app.id === "youtube") {
-      openWindow(
-        "safari",
-        { url: "portfolio://articles", newTab: true },
-        { recentLabel: "Engineering Notes & Talks" }
+    if (app.id === "faceonn") {
+      const safariState = useSafariStore.getState();
+      const existingFaceonnTab = safariState.tabs.find(
+        (t) =>
+          !t.isPrivate &&
+          /^https?:\/\/(?:www\.)?faceonn\.com(?:[/?#]|$)/i.test(t.url || "")
       );
+      if (existingFaceonnTab) {
+        safariState.switchTab(existingFaceonnTab.id);
+        openWindow("safari", null, { recentLabel: "Faceonn (faceonn.com)" });
+      } else {
+        openWindow(
+          "safari",
+          { url: "https://faceonn.com", newTab: true },
+          { recentLabel: "Faceonn (faceonn.com)" }
+        );
+      }
       return;
     }
 
     const win = windows[app.id];
+    if (app.id === "finder") {
+      const openFinders = Object.entries(windows)
+        .filter(([id, w]) => (id === "finder" || id.startsWith("finder-win-")) && w?.isOpen)
+        .sort((a, b) => (b[1]?.zIndex || 0) - (a[1]?.zIndex || 0));
+      if (openFinders.length > 0) {
+        const [topId, topWin] = openFinders[0];
+        if (topWin.isMinimized || focusedWindowId !== topId) {
+          focusWindow(topId);
+        } else {
+          minimizeWindow(topId);
+        }
+      } else {
+        openWindow("finder");
+      }
+      return;
+    }
+
     if (win?.isOpen) {
       if (app.focusOnlyOnReclick || win.isMinimized || focusedWindowId !== app.id) {
         focusWindow(app.id);
@@ -318,7 +329,10 @@ export default function Dock() {
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
-  const iconPixelSize = isMobile ? Math.min(40, dockSize) : dockSize;
+  const totalMobileItems = visiblePrimaryApps.length + visibleSystemApps.length;
+  const iconPixelSize = isMobile
+    ? Math.min(42, Math.max(30, Math.floor((viewportWidth - 76) / Math.max(1, totalMobileItems))))
+    : dockSize;
   const isVertical = effectivePosition === "left" || effectivePosition === "right";
 
   const getButtonLayoutCenter = (btnEl, vertical) => {
@@ -344,7 +358,7 @@ export default function Dock() {
   };
 
   useLayoutEffect(() => {
-    iconRefs.current.length = orderedPrimaryApps.length + systemApps.length;
+    iconRefs.current.length = visiblePrimaryApps.length + visibleSystemApps.length;
     const activeDragId = draggingIdRef.current;
     if (activeDragId) {
       const draggedEl = primaryButtonRefs.current[activeDragId];
@@ -387,7 +401,7 @@ export default function Dock() {
         );
       }
     }
-  }, [orderedPrimaryApps, systemApps.length, isVertical]);
+  }, [visiblePrimaryApps, visibleSystemApps.length, isVertical]);
 
   const handlePrimaryPointerDown = (e, app) => {
     if (e.button !== undefined && e.button !== 0) return;
@@ -659,7 +673,7 @@ export default function Dock() {
             : effectivePosition === "right"
             ? "flex-row items-center"
             : "flex-col items-center"
-        } p-1 rounded-[14px] shrink-0 ${
+        } p-0.5 sm:p-1 rounded-[14px] shrink-0 ${
           effectivePosition === "left"
             ? "origin-left"
             : effectivePosition === "right"
@@ -796,10 +810,10 @@ export default function Dock() {
           } tahoe-glass-standard rounded-[24px] flex ${
             isVertical
               ? "flex-col items-center max-h-full px-1.5 py-2.5 gap-1 overflow-y-auto sm:overflow-visible"
-              : "items-end max-w-full px-2.5 py-1.5 gap-1 sm:gap-1.5 overflow-x-auto sm:overflow-visible"
+              : "items-end justify-center max-w-full px-2 sm:px-2.5 py-1.5 gap-0.5 sm:gap-1.5 overflow-hidden sm:overflow-visible"
           }`}
         >
-          {orderedPrimaryApps.map((app, i) => renderDockButton(app, i, true))}
+          {visiblePrimaryApps.map((app, i) => renderDockButton(app, i, !isMobile))}
 
           {/* Tahoe Dock Glass Divider */}
           <div
@@ -807,12 +821,12 @@ export default function Dock() {
             className={
               isVertical
                 ? "h-[1px] w-8 my-1 bg-black/15 dark:bg-white/22 shrink-0"
-                : "w-[1px] h-9 sm:h-10 mx-1 bg-black/15 dark:bg-white/22 self-center shrink-0"
+                : "w-[1px] h-8 sm:h-10 mx-0.5 sm:mx-1 bg-black/15 dark:bg-white/22 self-center shrink-0"
             }
           />
 
-          {systemApps.map((app, j) =>
-            renderDockButton(app, orderedPrimaryApps.length + j, false)
+          {visibleSystemApps.map((app, j) =>
+            renderDockButton(app, visiblePrimaryApps.length + j, false)
           )}
         </div>
       </div>

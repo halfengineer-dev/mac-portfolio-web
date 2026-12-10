@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Download, ExternalLink, FileText, LayoutList } from "lucide-react";
-import { OWNER_PROFILE, EXPERIENCE_ITEMS, EDUCATION_ITEMS } from "../../constants/systemData";
+import {
+  ACHIEVEMENTS_ITEMS,
+  EDUCATION_ITEMS,
+  EXPERIENCE_ITEMS,
+  OWNER_PROFILE,
+} from "../../constants/systemData";
 import { techStack } from "#constants";
 import { useCmsStore } from "../../store/cmsStore";
 import WindowFrame from "./WindowFrame";
@@ -31,6 +36,8 @@ export default function ResumeWindow() {
   const displayLocation = profile?.location || OWNER_PROFILE.location;
   const displayEmail =
     profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
+  const displayPhone =
+    profile?.showPhonePublic === false ? "" : profile?.phone || OWNER_PROFILE.phone;
   const displayWebsite = profile?.website || OWNER_PROFILE.website;
 
   const [viewMode, setViewMode] = useState("pdf"); // 'pdf' | 'summary'
@@ -113,7 +120,7 @@ export default function ResumeWindow() {
             <h3 className="text-[20px] font-bold">{displayName}</h3>
             <p className="text-[13px] text-[#007aff] font-medium">{displayTitle}</p>
             <p className="text-[12px] opacity-65 mt-1">
-              {[displayLocation, displayEmail, displayWebsite].filter(Boolean).join(" · ")}
+              {[displayLocation, displayEmail, displayPhone, displayWebsite].filter(Boolean).join(" · ")}
             </p>
           </div>
 
@@ -178,6 +185,26 @@ export default function ResumeWindow() {
                 );
               })}
             </div>
+          </div>
+
+          <div>
+            <h4 className="text-[12px] font-bold uppercase tracking-wider opacity-60 mb-2">
+              Achievements
+            </h4>
+            <ul className="list-disc pl-4 space-y-1 text-[12px] opacity-85">
+              {ACHIEVEMENTS_ITEMS.map((ach) => (
+                <li key={ach.id}>
+                  <a
+                    href={ach.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:underline text-[#007aff]"
+                  >
+                    {ach.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div>

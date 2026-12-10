@@ -101,9 +101,9 @@ export function CategoryIcon({ id, size = "sm" }) {
         className={`${dim} rounded-full overflow-hidden bg-gradient-to-br from-[#30d158] to-[#0a84ff] text-white font-bold flex items-center justify-center shrink-0 ring-1 ring-white/20 shadow-xs`}
       >
         <img
-          src="/images/adrian.jpg"
+          src="/images/profile.png"
           alt={OWNER_PROFILE.name}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-cover object-top"
           onError={(e) => {
             e.currentTarget.style.display = "none";
           }}

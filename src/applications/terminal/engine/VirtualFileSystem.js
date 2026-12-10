@@ -98,15 +98,28 @@ function formatProjectsFiles(liveLocations = locations, ownerName = OWNER_PROFIL
         "routeSync.ts",
         `// Offline-first booking & live GPS sync queue\nexport const SYNC_INTERVAL_MS = 1500;\n`
       );
-    } else if (project.name === "ChainVault DeFi") {
-      srcChildren["ChainVault.sol"] = createFileNode(
-        "ChainVault.sol",
-        `// SPDX-License-Identifier: MIT\npragma solidity ^0.8.24;\n\ncontract ChainVault {\n    string public name = "ChainVault MultiSig";\n}\n`
+    } else if (project.name === "Ek Pehal") {
+      srcChildren["EkPehalFeed.tsx"] = createFileNode(
+        "EkPehalFeed.tsx",
+        `// Ek Pehal Civic Social Feed\nimport React from 'react';\n\nexport default function EkPehalFeed() {\n  return "Ek Pehal — Voice of Nation";\n}\n`
+      );
+      srcChildren["civicImpact.ts"] = createFileNode(
+        "civicImpact.ts",
+        `// Civic engagement polls & impact points\nexport const CIVIC_BADGES = ["Voice", "Community", "Impact"];\n`
+      );
+    } else if (project.name === "Faceonn") {
+      srcChildren["ConferenceRoom.tsx"] = createFileNode(
+        "ConferenceRoom.tsx",
+        `// Faceonn HD WebRTC Meeting Room\nimport React from 'react';\n\nexport const FACEONN_URL = "https://faceonn.com";\n\nexport default function ConferenceRoom({ roomName }: { roomName: string }) {\n  return \`Faceonn Room: \${roomName}\`;\n}\n`
+      );
+      srcChildren["webrtcSignaling.ts"] = createFileNode(
+        "webrtcSignaling.ts",
+        `// Faceonn SFU & meeting lifecycle signaling\nexport const SIGNALING_ENDPOINT = "https://faceonn.com";\n`
       );
     } else {
-      srcChildren["analyzer.ts"] = createFileNode(
-        "analyzer.ts",
-        `// AI Resume Analyzer ATS Keyword Scorer\nexport function scoreResume(keywords) {\n  return keywords.length;\n}\n`
+      srcChildren["index.ts"] = createFileNode(
+        "index.ts",
+        `// ${project.name} entry module\nexport const PROJECT_NAME = ${JSON.stringify(project.name)};\n`
       );
     }
 
@@ -142,6 +155,13 @@ function formatProjectsFiles(liveLocations = locations, ownerName = OWNER_PROFIL
       }),
     };
 
+    if (project.name === "Faceonn") {
+      children["DEMO_CREDENTIALS.txt"] = createFileNode(
+        "DEMO_CREDENTIALS.txt",
+        `Faceonn Live Demo Credentials\nURL:      https://faceonn.com\nEmail:    demo@gmail.com\nPassword: demo@123\n`
+      );
+    }
+
     for (const item of project.children) {
       if (item.fileType === "txt") {
         children[item.name] = createFileNode(
@@ -150,10 +170,11 @@ function formatProjectsFiles(liveLocations = locations, ownerName = OWNER_PROFIL
           { meta: { windowAction: "txtfile", payload: item } }
         );
       } else if (item.fileType === "url") {
+        const targetHref = item.href || item.internalUrl || "";
         children[item.name] = createFileNode(
           item.name,
-          `[InternetShortcut]\nURL=${item.href}\n`,
-          { meta: { href: item.href } }
+          `[InternetShortcut]\nURL=${targetHref}\n`,
+          { meta: { href: targetHref } }
         );
       } else if (item.fileType === "img") {
         children[item.name] = createFileNode(
@@ -397,7 +418,7 @@ export function buildInitialVFSTree() {
         Pictures: createDirNode("Pictures", {
           "sourav-portrait.png": createFileNode(
             "sourav-portrait.png",
-            "[Image: /images/adrian.jpg]\n",
+            "[Image: /images/profile.png]\n",
             { meta: { windowAction: "imgfile", payload: locations.about.children[0] } }
           ),
           "workspace.png": createFileNode(

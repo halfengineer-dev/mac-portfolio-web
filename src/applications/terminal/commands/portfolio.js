@@ -16,10 +16,11 @@ function resolvePortfolioContext() {
   const timezone = profile?.timezone || OWNER_PROFILE.timezone;
   const availability = profile?.currentProfessionalStatus || OWNER_PROFILE.availability;
   const email = profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
+  const phone = profile?.showPhonePublic === false ? "" : profile?.phone || OWNER_PROFILE.phone;
   const website = profile?.website || OWNER_PROFILE.website;
   const intro =
     profile?.shortIntroduction ||
-    "I specialize in React, Next.js, TypeScript, React Native (Expo), Node.js, and EVM smart contracts — building products that feel fast, cohesive, and intentional.";
+    "Software Engineer at Nature Forever Sciences Pvt. Ltd. building production React.js, React Native, TypeScript, Bun.js, Elysia.js & Web3 products.";
   const projects =
     cms?.finder?.locations?.work?.children?.filter((c) => c.kind === "folder") ||
     locations.work.children;
@@ -44,6 +45,7 @@ function resolvePortfolioContext() {
     timezone,
     availability,
     email,
+    phone,
     website,
     intro,
     featuredLabel,
@@ -178,7 +180,7 @@ export function createPortfolioCommands() {
       category: "portfolio",
       summary: "Explore portfolio projects (or inspect a specific project)",
       usage: "projects [name] [--open]",
-      examples: ["projects", "projects jikeleza", "projects chainvault"],
+      examples: ["projects", "projects jikeleza", "projects ek pehal", "projects faceonn"],
       manPage: "PROJECTS(1) — List portfolio projects or inspect details for a specific project.",
       handler: ({ args, desktopActions }) => {
         const ctx = resolvePortfolioContext();
@@ -230,6 +232,10 @@ export function createPortfolioCommands() {
           out.push(line(""));
           out.push(line([span("Repository / Link: ", "muted"), span(linkHref, "info", { href: linkHref })]));
         }
+        if (matched.name?.toLowerCase() === "faceonn") {
+          out.push(line([span("Demo Email:        ", "muted"), span("demo@gmail.com", "success")]));
+          out.push(line([span("Demo Password:     ", "muted"), span("demo@123", "success")]));
+        }
         out.push(line([span(`\nTip: Run \`open Projects/${matched.name}\` to open in Finder.`, "muted")]));
         return { exitCode: 0, lines: out };
       },
@@ -250,6 +256,7 @@ export function createPortfolioCommands() {
           lines: [
             line([span(`Contact — ${ctx.name}`, "info")]),
             ...(ctx.email ? [line([span("Email:    ", "muted"), span(ctx.email, "success")])] : []),
+            ...(ctx.phone ? [line([span("Phone:    ", "muted"), span(ctx.phone, "success")])] : []),
             line([span("Location: ", "muted"), span(ctx.location)]),
             line([span("Website:  ", "muted"), span(ctx.website, "info", { href: ctx.website })]),
             line([span("Status:   ", "muted"), span(ctx.availability)]),

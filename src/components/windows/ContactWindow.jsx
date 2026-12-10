@@ -1,74 +1,176 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Briefcase,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
+  ExternalLink,
   FileText,
   Globe,
+  GraduationCap,
   Mail,
   MapPin,
+  MoreHorizontal,
   PanelLeft,
+  Phone,
   Plus,
   Search,
-  Share2,
+  Send,
+  Share,
+  Trophy,
+  User,
+  UserPlus,
   X,
 } from "lucide-react";
 import { useDesktopStore } from "../../store/desktopStore";
 import WindowFrame from "./WindowFrame";
 import { useWindowFrameControls } from "./windowControlsContext";
-import { DEFAULT_CONTACTS, buildCmsContacts } from "./contactData";
+import { DEFAULT_CONTACTS, RESUME_MORE_LINKS, buildCmsContacts } from "./contactData";
 import { useCmsStore } from "../../store/cmsStore";
-import MouseMemojiAvatar from "./MouseMemojiAvatar";
 
-function ContactAvatar({ contact, size = "sm" }) {
-  const dim =
-    size === "hero-lg"
-      ? "w-28 h-28 sm:w-32 sm:h-32 text-[34px]"
-      : size === "hero-sm"
-      ? "w-[68px] h-[68px] text-[22px]"
-      : size === "mini"
-      ? "w-7 h-7 text-[10px]"
-      : "w-8 h-8 text-[12px]";
+function buildVCardString(contact) {
+  const fullName = contact.displayName || contact.name || "Contact";
+  const parts = fullName.trim().split(/\s+/);
+  const firstName = parts[0] || "";
+  const lastName = parts.slice(1).join(" ");
+  const lines = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    `N:${lastName};${firstName};;;`,
+    `FN:${fullName}`,
+    contact.role ? `TITLE:${contact.role}` : null,
+    contact.email ? `EMAIL;TYPE=INTERNET:${contact.email}` : null,
+    contact.phone ? `TEL;TYPE=CELL:${contact.phone}` : null,
+    contact.websiteUrl ? `URL:${contact.websiteUrl}` : null,
+    contact.location ? `ADR;TYPE=HOME:;;${contact.location};;;;` : null,
+    contact.notes ? `NOTE:${String(contact.notes).replace(/\n+/g, " ")}` : null,
+    "END:VCARD",
+  ].filter(Boolean);
+  return lines.join("\r\n");
+}
 
-  if (contact.avatarType === "memoji") {
-    return <MouseMemojiAvatar className={dim} />;
-  }
+function ContactAvatar({ contact, size = "sm", variant = "circle" }) {
+  const isHero = size === "hero";
+  const dim = isHero
+    ? "w-[88px] h-[88px] sm:w-[104px] sm:h-[104px] text-[30px]"
+    : size === "md"
+    ? "w-9 h-9 text-[12px]"
+    : "w-7 h-7 text-[11px]";
+
+  const radiusClass = variant === "squircle" ? "rounded-[9px]" : "rounded-full";
 
   if (contact.avatarType === "img" && contact.avatarSrc) {
     return (
-      <img
-        src={contact.avatarSrc}
-        alt={contact.displayName || contact.name || ""}
-        className={`${dim} rounded-full object-cover shrink-0 shadow-md ring-1 ring-white/15`}
-      />
+      <div className={`relative shrink-0 ${isHero ? "p-[2.5px]" : ""}`}>
+        {isHero && (
+          <div
+            aria-hidden="true"
+            className="absolute -inset-2 rounded-full opacity-80 blur-md pointer-events-none"
+            style={{
+              background:
+                "conic-gradient(from 180deg at 50% 50%, rgba(125,211,252,0.85), rgba(167,139,250,0.75), rgba(56,189,248,0.85), rgba(125,211,252,0.85))",
+            }}
+          />
+        )}
+        <img
+          src={contact.avatarSrc}
+          alt={contact.displayName || contact.name || ""}
+          className={`relative ${dim} ${radiusClass} object-cover object-[50%_18%] shrink-0 ${
+            isHero
+              ? "ring-2 ring-[#bae6fd]/85 shadow-[0_0_24px_rgba(56,189,248,0.45)]"
+              : "ring-1 ring-white/25 shadow-xs"
+          }`}
+        />
+      </div>
     );
   }
 
   if (contact.avatarType === "icon" && contact.iconSrc) {
-    const iconDim =
-      size === "hero-lg"
-        ? "w-14 h-14"
-        : size === "hero-sm"
-        ? "w-8 h-8"
-        : "w-4 h-4";
+    const iconDim = isHero ? "w-12 h-12" : "w-4 h-4";
     return (
       <div
-        style={{ background: contact.avatarBg || "#4a4d60" }}
-        className={`${dim} rounded-full flex items-center justify-center shrink-0 shadow-md ring-1 ring-white/15`}
+        style={{ background: contact.avatarBg || "linear-gradient(145deg, #2563eb, #1d4ed8)" }}
+        className={`${dim} ${radiusClass} flex items-center justify-center shrink-0 shadow-md ring-1 ring-white/20`}
       >
-        <img src={contact.iconSrc} alt="" className={iconDim} />
+        <img src={contact.iconSrc} alt="" className={`${iconDim} object-contain`} />
       </div>
     );
   }
 
   return (
     <div
-      style={{ background: contact.avatarBg || "#4d5066" }}
-      className={`${dim} rounded-full flex items-center justify-center shrink-0 font-semibold text-white tracking-tight shadow-sm ring-1 ring-white/15`}
+      style={{ background: contact.avatarBg || "linear-gradient(145deg, #2563eb, #1e40af)" }}
+      className={`${dim} ${radiusClass} flex items-center justify-center shrink-0 font-semibold text-white tracking-tight shadow-sm ring-1 ring-white/20`}
     >
-      {contact.initials || contact.name.slice(0, 2).toUpperCase()}
+      {contact.initials || (contact.name || "C").slice(0, 2).toUpperCase()}
+    </div>
+  );
+}
+
+function PosterBackdrop({ glowColor = "rgba(96, 165, 250, 0.28)" }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Twilight sky base */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(155deg, #0b162d 0%, #15284c 42%, #1d2846 68%, #101729 100%)",
+        }}
+      />
+      {/* Warm golden-peach sunset horizon glow on right (matching mockup) */}
+      <div
+        className="absolute -right-16 top-16 w-[380px] h-[280px] rounded-full blur-3xl opacity-60"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(234,153,104,0.48) 0%, rgba(168,85,120,0.22) 48%, transparent 72%)",
+        }}
+      />
+      {/* Cool cyan/blue atmospheric aura behind hero */}
+      <div
+        className="absolute left-8 top-4 w-[280px] h-[240px] rounded-full blur-3xl opacity-75"
+        style={{
+          background: `radial-gradient(circle, ${glowColor} 0%, transparent 70%)`,
+        }}
+      />
+      {/* Layered mountain silhouette SVG */}
+      <svg
+        viewBox="0 0 800 420"
+        preserveAspectRatio="none"
+        className="absolute inset-x-0 bottom-0 w-full h-[68%] opacity-75"
+      >
+        <defs>
+          <linearGradient id="mtnFar" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#1b2f57" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#2a2a47" stopOpacity="0.45" />
+          </linearGradient>
+          <linearGradient id="mtnMid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#142342" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#0c1528" stopOpacity="0.96" />
+          </linearGradient>
+          <linearGradient id="mtnNear" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#0d172c" stopOpacity="0.94" />
+            <stop offset="100%" stopColor="#09101f" stopOpacity="1" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M0 215 Q120 155 245 190 T500 150 T800 130 L800 420 L0 420 Z"
+          fill="url(#mtnFar)"
+        />
+        <path
+          d="M0 250 Q160 205 310 240 T610 195 T800 225 L800 420 L0 420 Z"
+          fill="url(#mtnMid)"
+        />
+        <path
+          d="M0 305 Q200 265 410 305 T800 280 L800 420 L0 420 Z"
+          fill="url(#mtnNear)"
+        />
+      </svg>
+      {/* Subtle top-to-bottom readability scrim */}
+      <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/35" />
     </div>
   );
 }
@@ -76,7 +178,11 @@ function ContactAvatar({ contact, size = "sm" }) {
 function ContactSidebar({
   contacts,
   selectedId,
+  selectedContact,
   onSelect,
+  onNewContact,
+  onShareCard,
+  onExportVCard,
   searchQuery,
   isMax,
   isMobile,
@@ -92,119 +198,154 @@ function ContactSidebar({
       : contacts;
 
     const myCards = filtered.filter((c) => c.isMyCard);
-    const others = filtered
-      .filter((c) => !c.isMyCard)
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    const alphaGroups = [];
-    let currentLetter = null;
-    for (const c of others) {
-      const letter = (c.section || c.name[0] || "#").toUpperCase();
-      if (letter !== currentLetter) {
-        currentLetter = letter;
-        alphaGroups.push({ letter, items: [c] });
-      } else {
-        alphaGroups[alphaGroups.length - 1].items.push(c);
-      }
-    }
-
-    return { myCards, alphaGroups };
+    const others = filtered.filter((c) => !c.isMyCard);
+    return { myCards, others };
   }, [contacts, searchQuery]);
 
   const widthClass = isMobile
     ? "w-full flex-1"
     : isMax
-    ? "w-[300px] lg:w-[340px] shrink-0"
-    : "w-[220px] sm:w-[248px] shrink-0";
+    ? "w-[270px] lg:w-[295px] shrink-0"
+    : "w-[215px] sm:w-[235px] shrink-0";
 
   return (
     <aside
       aria-label="Contacts list"
-      className={`${widthClass} flex flex-col min-h-0 border-r border-black/10 dark:border-white/10 bg-[#eceef2]/95 dark:bg-[#222427]`}
+      className={`${widthClass} relative flex flex-col min-h-0 border-r border-black/10 dark:border-white/[0.08] bg-[#e9ecf3]/95 dark:bg-[#131a29]/95 overflow-hidden`}
     >
-      <div className="flex-1 overflow-y-auto os-scroll px-2.5 pb-4 pt-1 space-y-2">
-        {/* My Card Section */}
-        {grouped.myCards.length > 0 && (
-          <div className="space-y-1">
-            {grouped.myCards.map((c) => {
-              const active = c.id === selectedId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onSelect(c.id)}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-left transition-colors ${
-                    active
-                      ? "bg-[#156be0] text-white shadow-xs"
-                      : "hover:bg-black/[0.06] dark:hover:bg-white/[0.06]"
-                  }`}
-                >
-                  <ContactAvatar contact={c} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold leading-tight truncate">
-                      {c.name}
-                    </div>
-                    <div
-                      className={`text-[11px] leading-tight mt-0.5 truncate ${
-                        active ? "text-white/85" : "text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {c.subtitle}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+      {/* Subtle blue macOS wave glow in bottom-left corner matching mockup */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-14 -bottom-14 w-56 h-48 rounded-full opacity-45 dark:opacity-70 blur-2xl"
+        style={{
+          background:
+            "radial-gradient(circle at 35% 65%, rgba(37, 99, 235, 0.55), rgba(56, 189, 248, 0.2) 55%, transparent 75%)",
+        }}
+      />
 
-        {/* Alphabetical Contact Sections */}
-        {grouped.alphaGroups.map((group) => (
-          <div key={group.letter} className="pt-1">
-            <div className="px-2.5 pb-1 text-[10.5px] font-semibold text-[var(--text-tertiary)] border-b border-black/[0.08] dark:border-white/[0.09]">
-              {group.letter}
-            </div>
-            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
-              {group.items.map((c) => {
+      <div className="relative z-10 flex-1 overflow-y-auto os-scroll px-2.5 py-2.5 flex flex-col justify-between gap-3">
+        <div className="space-y-3">
+          {/* My Card Pill */}
+          {grouped.myCards.length > 0 && (
+            <div className="space-y-1">
+              {grouped.myCards.map((c) => {
                 const active = c.id === selectedId;
                 return (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => onSelect(c.id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 text-left transition-colors ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[12px] text-left transition-all ${
                       active
-                        ? "bg-[#156be0] text-white rounded-[10px]"
-                        : "hover:bg-black/[0.05] dark:hover:bg-white/[0.06] rounded-[8px]"
+                        ? "bg-gradient-to-r from-[#2b6ef2] to-[#1d4ed8] text-white shadow-[0_6px_18px_rgba(37,99,235,0.35)] ring-1 ring-white/20"
+                        : "hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
                     }`}
                   >
-                    <ContactAvatar contact={c} size="sm" />
+                    <ContactAvatar contact={c} size="md" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-medium leading-tight truncate">
+                      <div className="text-[13px] font-semibold leading-tight truncate">
                         {c.name}
                       </div>
-                      {c.subtitle && (
-                        <div
-                          className={`text-[10.5px] leading-tight mt-0.5 truncate ${
-                            active ? "text-white/80" : "text-[var(--text-tertiary)]"
-                          }`}
-                        >
-                          {c.subtitle}
-                        </div>
-                      )}
+                      <div
+                        className={`text-[11px] leading-tight mt-0.5 truncate ${
+                          active ? "text-white/85" : "text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {c.subtitle}
+                      </div>
                     </div>
                   </button>
                 );
               })}
             </div>
-          </div>
-        ))}
+          )}
 
-        {grouped.myCards.length === 0 && grouped.alphaGroups.length === 0 && (
-          <div className="py-10 px-4 text-center text-[12px] text-[var(--text-tertiary)]">
-            No contacts matching &ldquo;{searchQuery}&rdquo;
+          {/* Contacts List */}
+          {grouped.others.length > 0 && (
+            <div>
+              <div className="px-2 pb-1.5 text-[11px] font-medium text-[var(--text-tertiary)] tracking-wide">
+                Contacts
+              </div>
+              <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+                {grouped.others.map((c) => {
+                  const active = c.id === selectedId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => onSelect(c.id)}
+                      className={`w-full flex items-center gap-2.5 px-2 py-2 text-left transition-colors ${
+                        active
+                          ? "bg-[#1d5be0] text-white rounded-[10px]"
+                          : "hover:bg-black/[0.05] dark:hover:bg-white/[0.06] rounded-[8px]"
+                      }`}
+                    >
+                      <ContactAvatar contact={c} size="sm" variant="squircle" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[12.5px] font-medium leading-tight truncate">
+                          {c.name}
+                        </div>
+                        {c.subtitle && (
+                          <div
+                            className={`text-[10.5px] leading-tight mt-0.5 truncate ${
+                              active ? "text-white/80" : "text-[var(--text-tertiary)]"
+                            }`}
+                          >
+                            {c.subtitle}
+                          </div>
+                        )}
+                      </div>
+                      <ChevronRight
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? "text-white/85" : "opacity-40"
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {grouped.myCards.length === 0 && grouped.others.length === 0 && (
+            <div className="py-10 px-3 text-center text-[12px] text-[var(--text-tertiary)]">
+              No contacts matching &ldquo;{searchQuery}&rdquo;
+            </div>
+          )}
+        </div>
+
+        {/* Actions Section */}
+        <div className="pt-1">
+          <div className="px-2 pb-1.5 text-[11px] font-medium text-[var(--text-tertiary)] tracking-wide">
+            Actions
           </div>
-        )}
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={onNewContact}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[12px] font-medium bg-black/[0.045] hover:bg-black/[0.08] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] border border-black/[0.06] dark:border-white/[0.08] transition-colors text-left"
+            >
+              <UserPlus className="w-3.5 h-3.5 opacity-80 shrink-0" />
+              <span>New Contact</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onShareCard(selectedContact)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[12px] font-medium bg-black/[0.045] hover:bg-black/[0.08] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] border border-black/[0.06] dark:border-white/[0.08] transition-colors text-left"
+            >
+              <Share className="w-3.5 h-3.5 opacity-80 shrink-0" />
+              <span>Share Card</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportVCard(selectedContact)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[12px] font-medium bg-black/[0.045] hover:bg-black/[0.08] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] border border-black/[0.06] dark:border-white/[0.08] transition-colors text-left"
+            >
+              <Download className="w-3.5 h-3.5 opacity-80 shrink-0" />
+              <span>Export vCard</span>
+            </button>
+          </div>
+        </div>
       </div>
     </aside>
   );
@@ -213,6 +354,7 @@ function ContactSidebar({
 function AddContactModal({ onClose, onAdd }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [role, setRole] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -223,6 +365,7 @@ function AddContactModal({ onClose, onAdd }) {
     onAdd({
       name: trimmed,
       email: email.trim() || "contact@example.com",
+      phone: phone.trim(),
       role: role.trim() || "Saved Contact",
       notes: notes.trim() || "Added from Contacts.",
     });
@@ -232,7 +375,7 @@ function AddContactModal({ onClose, onAdd }) {
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/40 backdrop-blur-[3px] flex items-center justify-center p-4"
+      className="absolute inset-0 z-40 bg-black/45 backdrop-blur-[4px] flex items-center justify-center p-4"
     >
       <form
         onClick={(e) => e.stopPropagation()}
@@ -275,6 +418,13 @@ function AddContactModal({ onClose, onAdd }) {
             placeholder="Email address"
             className="w-full px-3 py-1.5 rounded-[9px] bg-black/[0.05] dark:bg-white/[0.08] border border-[var(--os-separator)] outline-none focus:border-[#0a84ff]"
           />
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Phone number (optional)"
+            className="w-full px-3 py-1.5 rounded-[9px] bg-black/[0.05] dark:bg-white/[0.08] border border-[var(--os-separator)] outline-none focus:border-[#0a84ff]"
+          />
           <textarea
             rows={2}
             value={notes}
@@ -314,7 +464,9 @@ function ContactBody() {
 
   const [customContacts, setCustomContacts] = useState([]);
   const [localOverrides, setLocalOverrides] = useState({});
-  const [selectedId, setSelectedId] = useState(cmsContacts[0]?.id || DEFAULT_CONTACTS[0].id);
+  const [selectedId, setSelectedId] = useState(
+    cmsContacts[0]?.id || DEFAULT_CONTACTS[0].id
+  );
 
   const contacts = useMemo(
     () =>
@@ -323,18 +475,20 @@ function ContactBody() {
       ),
     [cmsContacts, customContacts, localOverrides]
   );
+
   const [searchQuery, setSearchQuery] = useState("");
   const [showSidebar, setShowSidebar] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedKey, setCopiedKey] = useState("");
+  const [showAboutExpanded, setShowAboutExpanded] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   const [isMobile, setIsMobile] = useState(
     typeof window !== "undefined" ? window.innerWidth < 640 : false
   );
   const [isCompactWidth, setIsCompactWidth] = useState(false);
   const containerRef = useRef(null);
-  // On mobile/narrow width, start directly on the Contact Card so all details are immediately visible
   const [mobileShowList, setMobileShowList] = useState(false);
 
   useEffect(() => {
@@ -347,8 +501,8 @@ function ContactBody() {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect?.width ?? 840;
-      setIsCompactWidth(width < 560);
+      const width = entries[0]?.contentRect?.width ?? 880;
+      setIsCompactWidth(width < 580);
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -361,18 +515,22 @@ function ContactBody() {
 
   const isMax = Boolean(controls?.isMaximized);
 
-  const handleCopyEmail = (email) => {
-    navigator.clipboard?.writeText(email).catch(() => {});
-    setCopiedEmail(true);
-    setTimeout(() => setCopiedEmail(false), 1600);
-    showToast("Email Copied", email, { appId: "contact" });
+  const handleCopyField = (key, label, value) => {
+    if (!value) return;
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? "" : prev));
+    }, 1600);
+    showToast(`${label} Copied`, value, { appId: "contact" });
   };
 
   const handleShareContact = (contact) => {
     const summary = [
       contact.displayName || contact.name,
       contact.role,
-      `Email: ${contact.email}`,
+      contact.email ? `Email: ${contact.email}` : null,
+      contact.phone ? `Phone: ${contact.phone}` : null,
       contact.websiteUrl ? `Web: ${contact.websiteUrl}` : null,
       contact.location ? `Location: ${contact.location}` : null,
     ]
@@ -380,31 +538,36 @@ function ContactBody() {
       .join("\n");
 
     navigator.clipboard?.writeText(summary).catch(() => {});
-    showToast("Contact Shared", `${contact.displayName || contact.name} card copied`, {
+    showToast("Card Shared", `${contact.displayName || contact.name} details copied`, {
       appId: "contact",
     });
   };
 
-  const handleSendMessage = (contact) => {
-    navigator.clipboard?.writeText(contact.email).catch(() => {});
-    showToast("Ready to Message", `Opening mail for ${contact.email}`, {
-      appId: "contact",
-    });
-    if (typeof window !== "undefined") {
-      window.open(`mailto:${contact.email}`, "_blank", "noopener,noreferrer");
+  const handleExportVCard = (contact) => {
+    try {
+      const vcf = buildVCardString(contact);
+      const blob = new Blob([vcf], { type: "text/vcard;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const slug = (contact.displayName || contact.name || "contact")
+        .trim()
+        .replace(/\s+/g, "_");
+      a.href = url;
+      a.download = `${slug}.vcf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("vCard Exported", `${slug}.vcf downloaded`, { appId: "contact" });
+    } catch {
+      handleShareContact(contact);
     }
   };
 
-  const handleToggleShareVisibility = (contactId) => {
-    const target = contacts.find((c) => c.id === contactId);
-    if (!target) return;
-    const next =
-      target.sharedLabel === "Contacts Only" ? "Always Ask" : "Contacts Only";
-    showToast("Name & Photo Sharing", `Set to ${next}`, { appId: "contact" });
-    setLocalOverrides((prev) => ({
-      ...prev,
-      [contactId]: { ...(prev[contactId] || {}), sharedLabel: next },
-    }));
+  const handleOpenMaps = (location) => {
+    if (!location || typeof window === "undefined") return;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleUpdateField = (field, value) => {
@@ -414,7 +577,7 @@ function ContactBody() {
     }));
   };
 
-  const handleAddContact = ({ name, email, role, notes }) => {
+  const handleAddContact = ({ name, email, phone, role, notes }) => {
     const id = `custom-${Date.now()}`;
     const initials = name
       .split(/\s+/)
@@ -424,49 +587,57 @@ function ContactBody() {
     const newContact = {
       id,
       name,
+      displayName: name,
       subtitle: role,
       section: name[0]?.toUpperCase() || "#",
       avatarType: "initials",
       initials: initials || "NC",
-      avatarBg: "linear-gradient(145deg, #52576b 0%, #373a48 100%)",
+      avatarBg: "linear-gradient(145deg, #2563eb 0%, #1d4ed8 100%)",
       role,
       location: "Saved Contact",
+      availability: "Saved",
       email,
-      emailLabel: "home",
+      phone,
+      emailLabel: "email",
       website: "",
       websiteUrl: "",
       sharedLabel: "Contacts Only",
       notes,
-      posterGradient: "linear-gradient(180deg, #324725 0%, #26381d 48%, #1c2a15 100%)",
-      posterGlow: "rgba(114, 194, 96, 0.16)",
-      accentLabelColor: "#6fd163",
+      posterGradient: "linear-gradient(155deg, #0d1b36 0%, #172d52 52%, #111b2e 100%)",
+      posterGlow: "rgba(96, 165, 250, 0.24)",
+      accentLabelColor: "#7dd3fc",
     };
     setCustomContacts((prev) => [...prev, newContact]);
     setSelectedId(id);
     setMobileShowList(false);
+    setShowAboutExpanded(false);
+    setShowMoreMenu(false);
     showToast("Contact Added", name, { appId: "contact" });
   };
 
   const handleSelectContact = (id) => {
     setSelectedId(id);
     setIsEditing(false);
+    setShowAboutExpanded(false);
+    setShowMoreMenu(false);
     if (narrowLayout) {
       setMobileShowList(false);
     }
   };
 
-  const labelColor = selectedContact.accentLabelColor || "#6fd163";
+  const primarySocials = selectedContact.socials?.slice(0, 4) || [];
+  const moreLinks = selectedContact.moreLinks || RESUME_MORE_LINKS;
 
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#eceef2] dark:bg-[#1e2022]"
+      className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#e7eaf2] dark:bg-[#111725]"
     >
       {/* Unified macOS Tahoe Contacts Toolbar */}
       <header
         onPointerDown={controls?.onHeaderPointerDown}
         onDoubleClick={controls?.onToggleMaximize}
-        className="h-[44px] px-3 sm:px-3.5 flex items-center justify-between gap-2 shrink-0 select-none cursor-default border-b border-black/[0.07] dark:border-white/[0.08] bg-[#e6e8ed]/90 dark:bg-[#222427]/95"
+        className="h-[44px] px-3 sm:px-3.5 flex items-center justify-between gap-2 shrink-0 select-none cursor-default border-b border-black/[0.08] dark:border-white/[0.08] bg-[#e5e8f0]/95 dark:bg-[#161e2f]/95"
       >
         {/* Left: Traffic Lights + Sidebar Toggle */}
         <div className="flex items-center gap-3 z-10">
@@ -552,7 +723,7 @@ function ContactBody() {
             }}
             className={`h-7 px-3 rounded-full border text-[12px] font-medium transition-colors ${
               isEditing
-                ? "bg-[#0a84ff] border-[#0a84ff] text-white"
+                ? "bg-[#2563eb] border-[#2563eb] text-white"
                 : "border-black/10 dark:border-white/14 bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.08] dark:hover:bg-white/[0.14]"
             }`}
           >
@@ -577,7 +748,7 @@ function ContactBody() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search"
               aria-label="Search contacts"
-              className="w-28 sm:w-44 h-7 pl-7 pr-6 rounded-full text-[12px] border border-black/10 dark:border-white/14 bg-black/[0.04] dark:bg-white/[0.08] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[#0a84ff]"
+              className="w-28 sm:w-44 h-7 pl-7 pr-6 rounded-full text-[12px] border border-black/10 dark:border-white/14 bg-black/[0.04] dark:bg-white/[0.08] placeholder:text-[var(--text-tertiary)] outline-none focus:border-[#2563eb]"
             />
             {searchQuery && (
               <button
@@ -599,7 +770,11 @@ function ContactBody() {
           <ContactSidebar
             contacts={contacts}
             selectedId={selectedContact.id}
+            selectedContact={selectedContact}
             onSelect={handleSelectContact}
+            onNewContact={() => setShowAddModal(true)}
+            onShareCard={handleShareContact}
+            onExportVCard={handleExportVCard}
             searchQuery={searchQuery}
             isMax={isMax}
             isMobile={false}
@@ -610,305 +785,478 @@ function ContactBody() {
           <ContactSidebar
             contacts={contacts}
             selectedId={selectedContact.id}
+            selectedContact={selectedContact}
             onSelect={handleSelectContact}
+            onNewContact={() => setShowAddModal(true)}
+            onShareCard={handleShareContact}
+            onExportVCard={handleExportVCard}
             searchQuery={searchQuery}
             isMax={isMax}
             isMobile={true}
           />
         ) : (
-          /* Right Contact Card Area */
-          <div className="flex-1 min-w-0 min-h-0 p-2 sm:p-3 flex flex-col overflow-hidden bg-[#e4e6eb] dark:bg-[#191b1e]">
-            <div
-              className="flex-1 min-h-0 rounded-[18px] overflow-y-auto os-scroll relative text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_28px_rgba(0,0,0,0.22)]"
-              style={{ background: selectedContact.posterGradient }}
-            >
-              {/* Soft Top Radial Glow behind Memoji / Avatar */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-44"
-                style={{
-                  background: `radial-gradient(circle at 50% 24%, ${
-                    selectedContact.posterGlow || "rgba(114, 194, 96, 0.18)"
-                  }, transparent 65%)`,
-                }}
-              />
+          /* Right Atmospheric Contact Poster Card */
+          <div className="flex-1 min-w-0 min-h-0 p-2 sm:p-3 flex flex-col overflow-hidden bg-[#dfe3ec] dark:bg-[#0d121d]">
+            <div className="flex-1 min-h-0 rounded-[20px] overflow-y-auto os-scroll relative text-white border border-white/15 shadow-[0_18px_45px_rgba(0,0,0,0.38)]">
+              <PosterBackdrop glowColor={selectedContact.posterGlow} />
 
-              {/* Card Inner Content: compact enough when non-maximized ("minimized") so ALL details show immediately */}
+              {/* Top-Right Share Floating Action */}
+              <button
+                type="button"
+                onClick={() => handleShareContact(selectedContact)}
+                title="Share Contact Card"
+                aria-label="Share contact card"
+                className="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-[10px] bg-white/[0.11] hover:bg-white/[0.2] border border-white/[0.18] backdrop-blur-md flex items-center justify-center transition-colors"
+              >
+                <Share className="w-3.5 h-3.5 text-white" />
+              </button>
+
               <div
-                className={`relative z-10 mx-auto w-full flex flex-col items-center ${
+                className={`relative z-10 mx-auto w-full flex flex-col ${
                   isMax
-                    ? "max-w-[540px] px-6 py-6 space-y-3"
-                    : "max-w-[470px] px-3.5 py-2.5 space-y-1.5"
+                    ? "max-w-[640px] px-7 py-7 gap-4"
+                    : "max-w-[560px] px-4 sm:px-6 py-4 sm:py-5 gap-3"
                 }`}
               >
-                {/* Avatar + Name + Role/Location */}
-                <div className="flex flex-col items-center text-center">
-                  <ContactAvatar
-                    contact={selectedContact}
-                    size={isMax ? "hero-lg" : "hero-sm"}
-                  />
+                {/* Hero Header: Avatar on Left, Name + Role + Status Pill on Right */}
+                <div className="flex flex-col sm:flex-row items-center sm:items-center gap-4 sm:gap-5 text-center sm:text-left pr-0 sm:pr-8">
+                  <ContactAvatar contact={selectedContact} size="hero" />
 
-                  <h1
-                    className={`font-bold tracking-tight text-white leading-tight ${
-                      isMax ? "mt-3 text-[25px]" : "mt-1.5 text-[19px]"
-                    }`}
-                  >
-                    {selectedContact.name}
-                  </h1>
-
-                  <p
-                    className={`text-white/75 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 leading-snug ${
-                      isMax ? "mt-1 text-[12px]" : "mt-0.5 text-[11px]"
-                    }`}
-                  >
-                    <span>{selectedContact.role}</span>
-                    {selectedContact.location && (
-                      <>
-                        <span aria-hidden="true" className="opacity-45">
-                          ·
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 text-white/80">
-                          <MapPin className="w-3 h-3 opacity-80" />
-                          {selectedContact.location}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                </div>
-
-                {/* Shared Name and Photo Pill */}
-                <button
-                  type="button"
-                  onClick={() => handleToggleShareVisibility(selectedContact.id)}
-                  className={`w-full rounded-[12px] bg-white/[0.09] hover:bg-white/[0.13] border border-white/[0.07] flex items-center justify-between gap-2.5 text-left transition-colors ${
-                    isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ContactAvatar contact={selectedContact} size="mini" />
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium text-white leading-tight">
-                        Shared Name and Photo
-                      </div>
-                      <div
-                        style={{ color: labelColor }}
-                        className="text-[11px] font-medium leading-tight mt-0.5"
-                      >
-                        {selectedContact.sharedLabel || "Contacts Only"}
-                      </div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-white/60 shrink-0" />
-                </button>
-
-                {/* Primary Details Group (Email, Website/Location, Social Profiles, Notes) */}
-                <div className="w-full rounded-[12px] bg-white/[0.08] border border-white/[0.07] divide-y divide-white/[0.08] overflow-hidden">
-                  {/* Email Row */}
-                  <div
-                    className={`flex items-center justify-between gap-2 ${
-                      isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div
-                        style={{ color: labelColor }}
-                        className="text-[11px] font-medium leading-tight"
-                      >
-                        {selectedContact.emailLabel || "home"}
-                      </div>
-                      {isEditing ? (
-                        <input
-                          type="email"
-                          value={selectedContact.email}
-                          onChange={(e) => handleUpdateField("email", e.target.value)}
-                          className="mt-0.5 w-full bg-black/25 rounded px-2 py-0.5 text-[12.5px] text-white outline-none border border-white/20"
-                        />
-                      ) : (
-                        <div className="text-[12.5px] text-white font-medium truncate">
-                          {selectedContact.email}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyEmail(selectedContact.email)}
-                        title="Copy email"
-                        aria-label="Copy email address"
-                        className="w-7 h-7 rounded-full bg-white/[0.14] hover:bg-white/[0.24] flex items-center justify-center transition-colors"
-                      >
-                        {copiedEmail ? (
-                          <Check className="w-3.5 h-3.5 text-[#7cf06e]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5 text-white" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSendMessage(selectedContact)}
-                        title="Send email"
-                        aria-label="Send email"
-                        className="w-7 h-7 rounded-full bg-white/[0.14] hover:bg-white/[0.24] flex items-center justify-center transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5 text-white" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Website + Availability / Location Row */}
-                  {(selectedContact.website || selectedContact.availability) && (
-                    <div
-                      className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${
-                        isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <h1
+                      className={`font-bold tracking-tight text-white leading-tight ${
+                        isMax ? "text-[28px] sm:text-[32px]" : "text-[23px] sm:text-[26px]"
                       }`}
                     >
-                      {selectedContact.website && (
-                        <div className="min-w-0">
-                          <div
-                            style={{ color: labelColor }}
-                            className="text-[11px] font-medium leading-tight"
+                      {selectedContact.displayName || selectedContact.name}
+                    </h1>
+
+                    <p className="text-[12.5px] sm:text-[13.5px] text-white/80 font-medium leading-snug">
+                      {selectedContact.role}
+                    </p>
+
+                    <div className="pt-0.5 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.12] backdrop-blur-md border border-white/[0.16] text-[11.5px] font-medium text-white/95 shadow-xs">
+                        <span className="w-2 h-2 rounded-full bg-[#4ade80] shadow-[0_0_8px_#4ade80]" />
+                        <span>
+                          {selectedContact.availability || "Available for Opportunities"}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Info Frosted Glass Table (Email, Phone, Location, Website) */}
+                <div className="w-full rounded-[16px] bg-white/[0.08] backdrop-blur-xl border border-white/[0.15] divide-y divide-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden">
+                  {/* Email Row */}
+                  {(selectedContact.email || isEditing) && (
+                    <div className="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 w-[86px] sm:w-[96px] shrink-0 text-white/65 text-[12.5px]">
+                          <Mail className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          <span>Email</span>
+                        </div>
+                        {isEditing ? (
+                          <input
+                            type="email"
+                            value={selectedContact.email || ""}
+                            onChange={(e) => handleUpdateField("email", e.target.value)}
+                            className="flex-1 min-w-0 bg-black/25 rounded-md px-2 py-0.5 text-[12.5px] text-white outline-none border border-white/20"
+                          />
+                        ) : (
+                          <a
+                            href={`mailto:${selectedContact.email}`}
+                            className="text-[13px] font-medium text-white hover:underline truncate"
                           >
-                            website
-                          </div>
+                            {selectedContact.email}
+                          </a>
+                        )}
+                      </div>
+                      {!isEditing && selectedContact.email && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyField("email", "Email", selectedContact.email)
+                          }
+                          className="px-2.5 py-1 rounded-[8px] bg-white/[0.11] hover:bg-white/[0.2] border border-white/[0.14] text-[11.5px] font-medium text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          {copiedKey === "email" ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#4ade80]" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 opacity-85" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Phone Row */}
+                  {(selectedContact.phone || isEditing) && (
+                    <div className="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 w-[86px] sm:w-[96px] shrink-0 text-white/65 text-[12.5px]">
+                          <Phone className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          <span>Phone</span>
+                        </div>
+                        {isEditing ? (
+                          <input
+                            type="tel"
+                            value={selectedContact.phone || ""}
+                            onChange={(e) => handleUpdateField("phone", e.target.value)}
+                            className="flex-1 min-w-0 bg-black/25 rounded-md px-2 py-0.5 text-[12.5px] text-white outline-none border border-white/20"
+                          />
+                        ) : (
+                          <a
+                            href={`tel:${String(selectedContact.phone).replace(/[^\d+]/g, "")}`}
+                            className="text-[13px] font-medium text-white hover:underline truncate"
+                          >
+                            {selectedContact.phone}
+                          </a>
+                        )}
+                      </div>
+                      {!isEditing && selectedContact.phone && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyField("phone", "Phone", selectedContact.phone)
+                          }
+                          className="px-2.5 py-1 rounded-[8px] bg-white/[0.11] hover:bg-white/[0.2] border border-white/[0.14] text-[11.5px] font-medium text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          {copiedKey === "phone" ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#4ade80]" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 opacity-85" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Location Row */}
+                  {(selectedContact.location || isEditing) && (
+                    <div className="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 w-[86px] sm:w-[96px] shrink-0 text-white/65 text-[12.5px]">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          <span>Location</span>
+                        </div>
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={selectedContact.location || ""}
+                            onChange={(e) => handleUpdateField("location", e.target.value)}
+                            className="flex-1 min-w-0 bg-black/25 rounded-md px-2 py-0.5 text-[12.5px] text-white outline-none border border-white/20"
+                          />
+                        ) : (
+                          <span className="text-[13px] font-medium text-white truncate">
+                            {selectedContact.location}
+                          </span>
+                        )}
+                      </div>
+                      {!isEditing && selectedContact.location && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenMaps(selectedContact.location)}
+                          className="px-2.5 py-1 rounded-[8px] bg-white/[0.11] hover:bg-white/[0.2] border border-white/[0.14] text-[11.5px] font-medium text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          <Send className="w-3 h-3 opacity-85" />
+                          <span className="hidden xs:inline">Open in Maps</span>
+                          <span className="xs:hidden">Maps</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Website Row */}
+                  {(selectedContact.website || isEditing) && (
+                    <div className="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 w-[86px] sm:w-[96px] shrink-0 text-white/65 text-[12.5px]">
+                          <Globe className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          <span>Website</span>
+                        </div>
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={selectedContact.website || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              handleUpdateField("website", val);
+                              handleUpdateField(
+                                "websiteUrl",
+                                val.startsWith("http") ? val : `https://${val}`
+                              );
+                            }}
+                            className="flex-1 min-w-0 bg-black/25 rounded-md px-2 py-0.5 text-[12.5px] text-white outline-none border border-white/20"
+                          />
+                        ) : (
                           <a
                             href={selectedContact.websiteUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[12px] text-white/95 hover:underline inline-flex items-center gap-1 truncate max-w-full"
+                            className="text-[13px] font-medium text-white hover:underline truncate"
                           >
-                            <Globe className="w-3 h-3 opacity-75 shrink-0" />
-                            <span className="truncate">{selectedContact.website}</span>
+                            {selectedContact.website}
                           </a>
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div
-                          style={{ color: labelColor }}
-                          className="text-[11px] font-medium leading-tight"
+                        )}
+                      </div>
+                      {!isEditing && selectedContact.websiteUrl && (
+                        <a
+                          href={selectedContact.websiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1 rounded-[8px] bg-white/[0.11] hover:bg-white/[0.2] border border-white/[0.14] text-[11.5px] font-medium text-white inline-flex items-center gap-1.5 shrink-0 transition-colors"
                         >
-                          {selectedContact.availability ? "status" : "location"}
-                        </div>
-                        <div className="text-[12px] text-white/90 truncate">
-                          {selectedContact.availability || selectedContact.location}
-                        </div>
-                      </div>
+                          <ExternalLink className="w-3 h-3 opacity-85" />
+                          <span>Open</span>
+                        </a>
+                      )}
                     </div>
                   )}
+                </div>
 
-                  {/* Social Links Row (All 4 Portfolio Socials directly accessible) */}
-                  {selectedContact.socials && selectedContact.socials.length > 0 && (
-                    <div className={isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"}>
-                      <div
-                        style={{ color: labelColor }}
-                        className="text-[11px] font-medium leading-tight mb-1"
-                      >
-                        social profiles
+                {/* About Me Frosted Glass Card */}
+                <div className="w-full rounded-[16px] bg-white/[0.08] backdrop-blur-xl border border-white/[0.15] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isEditing) setShowAboutExpanded((v) => !v);
+                    }}
+                    className="w-full px-3.5 sm:px-4 pt-3 pb-2.5 text-left hover:bg-white/[0.04] transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[13.5px] font-semibold text-white">
+                        <User className="w-4 h-4 text-white/75" />
+                        <span>About Me</span>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {selectedContact.socials.map((s) => (
-                          <a
-                            key={s.id}
-                            href={s.link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-2 py-1 rounded-[8px] bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.08] flex items-center justify-between gap-1 text-[11.5px] font-medium text-white transition-colors"
-                          >
-                            <span className="flex items-center gap-1.5 min-w-0">
-                              <img src={s.icon} alt="" className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">{s.text}</span>
-                            </span>
-                            <ArrowUpRight className="w-3 h-3 opacity-70 shrink-0" />
-                          </a>
-                        ))}
-                      </div>
+                      {!isEditing && (
+                        <ChevronRight
+                          className={`w-4 h-4 text-white/60 transition-transform ${
+                            showAboutExpanded ? "rotate-90" : ""
+                          }`}
+                        />
+                      )}
                     </div>
-                  )}
 
-                  {/* Notes Row */}
-                  <div className={isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"}>
-                    <div
-                      style={{ color: labelColor }}
-                      className="text-[11px] font-medium leading-tight"
-                    >
-                      Notes
-                    </div>
                     {isEditing ? (
                       <textarea
-                        rows={2}
-                        value={selectedContact.notes}
+                        rows={3}
+                        onClick={(e) => e.stopPropagation()}
+                        value={selectedContact.notes || ""}
                         onChange={(e) => handleUpdateField("notes", e.target.value)}
-                        className="mt-1 w-full bg-black/25 rounded px-2 py-1 text-[12px] text-white outline-none border border-white/20 resize-none"
+                        className="mt-2 w-full bg-black/25 rounded-lg px-2.5 py-1.5 text-[12px] text-white outline-none border border-white/20 resize-none"
                       />
                     ) : (
-                      <p className="mt-0.5 text-[11.5px] leading-snug text-white/85">
+                      <p className="mt-1.5 text-[12px] sm:text-[12.5px] leading-relaxed text-white/80">
                         {selectedContact.notes}
                       </p>
                     )}
-                  </div>
-                </div>
-
-                {/* Action Group 1: Send Message / Share Contact */}
-                <div className="w-full rounded-[12px] bg-white/[0.08] border border-white/[0.07] divide-y divide-white/[0.08] overflow-hidden text-[12.5px] font-medium">
-                  <button
-                    type="button"
-                    onClick={() => handleSendMessage(selectedContact)}
-                    className={`w-full text-left flex items-center justify-between hover:bg-white/[0.07] transition-colors ${
-                      isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                    }`}
-                  >
-                    <span>Send Message</span>
-                    <Mail className="w-3.5 h-3.5 text-white/60" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleShareContact(selectedContact)}
-                    className={`w-full text-left flex items-center justify-between hover:bg-white/[0.07] transition-colors ${
-                      isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                    }`}
-                  >
-                    <span>Share Contact</span>
-                    <Share2 className="w-3.5 h-3.5 text-white/60" />
-                  </button>
-                </div>
 
-                {/* Action Group 2: View Resume or Open Project/Link */}
-                <div className="w-full rounded-[12px] bg-white/[0.08] border border-white/[0.07] overflow-hidden text-[12.5px] font-medium">
-                  {selectedContact.isMyCard ? (
-                    <button
-                      type="button"
-                      onClick={() => openWindow("resume")}
-                      className={`w-full text-left flex items-center justify-between hover:bg-white/[0.07] transition-colors ${
-                        isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                      }`}
-                    >
-                      <span>View Resume</span>
-                      <FileText className="w-3.5 h-3.5 text-white/60" />
-                    </button>
-                  ) : selectedContact.targetWindow ? (
-                    <button
-                      type="button"
-                      onClick={() => openWindow(selectedContact.targetWindow)}
-                      className={`w-full text-left flex items-center justify-between hover:bg-white/[0.07] transition-colors ${
-                        isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                      }`}
-                    >
-                      <span>Open Project in Finder</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-white/60" />
-                    </button>
-                  ) : (
-                    <a
-                      href={selectedContact.websiteUrl || "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`w-full text-left flex items-center justify-between hover:bg-white/[0.07] transition-colors ${
-                        isMax ? "px-3.5 py-2.5" : "px-3 py-1.5"
-                      }`}
-                    >
-                      <span>Open {selectedContact.name}</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-white/60" />
-                    </a>
+                  {/* Expandable Resume Snapshot inside About Me */}
+                  {showAboutExpanded && !isEditing && selectedContact.isMyCard && (
+                    <div className="px-3.5 sm:px-4 pb-3.5 pt-2 border-t border-white/[0.1] space-y-3 text-[11.5px]">
+                      {/* Experience */}
+                      <div>
+                        <div className="flex items-center gap-1.5 font-semibold text-[#7dd3fc] mb-1">
+                          <Briefcase className="w-3.5 h-3.5" />
+                          <span>Experience</span>
+                        </div>
+                        <div className="space-y-1.5 text-white/85">
+                          {(selectedContact.experiences || []).map((exp) => (
+                            <div
+                              key={exp.id}
+                              className="flex flex-wrap items-baseline justify-between gap-x-2"
+                            >
+                              <span>
+                                <strong className="text-white">{exp.jobTitle || exp.role}</strong> ·{" "}
+                                {exp.company}
+                              </span>
+                              <span className="text-white/60 text-[11px]">{exp.period}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Education */}
+                      <div>
+                        <div className="flex items-center gap-1.5 font-semibold text-[#7dd3fc] mb-1">
+                          <GraduationCap className="w-3.5 h-3.5" />
+                          <span>Education</span>
+                        </div>
+                        <div className="space-y-1 text-white/85">
+                          {(selectedContact.educations || []).map((edu) => (
+                            <div
+                              key={edu.id}
+                              className="flex flex-wrap items-baseline justify-between gap-x-2"
+                            >
+                              <span>
+                                <strong className="text-white">{edu.institution}</strong> —{" "}
+                                {edu.degree}
+                              </span>
+                              <span className="text-white/60 text-[11px]">{edu.period}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Achievements */}
+                      <div>
+                        <div className="flex items-center gap-1.5 font-semibold text-[#7dd3fc] mb-1">
+                          <Trophy className="w-3.5 h-3.5" />
+                          <span>Achievements</span>
+                        </div>
+                        <ul className="space-y-0.5 text-white/85 list-disc pl-4">
+                          {(selectedContact.achievements || []).map((ach) => (
+                            <li key={ach.id}>
+                              <a
+                                href={ach.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:underline hover:text-white"
+                              >
+                                {ach.title}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="pt-1 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openWindow("resume")}
+                          className="px-3 py-1.5 rounded-[9px] bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Open Full Resume</span>
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
+
+                {/* Bottom Quick Social & Actions Row */}
+                {selectedContact.isMyCard ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {primarySocials.map((s) => (
+                        <a
+                          key={s.id}
+                          href={s.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-9 px-2.5 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.14] backdrop-blur-md flex items-center justify-center gap-2 text-[12px] font-medium text-white transition-colors"
+                        >
+                          <img src={s.icon} alt="" className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{s.text}</span>
+                        </a>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => setShowMoreMenu((v) => !v)}
+                        className={`h-9 px-2.5 rounded-[12px] border backdrop-blur-md flex items-center justify-center gap-1.5 text-[12px] font-medium text-white transition-colors ${
+                          showMoreMenu
+                            ? "bg-[#2563eb]/85 border-[#60a5fa]/60"
+                            : "bg-white/[0.08] hover:bg-white/[0.16] border-white/[0.14]"
+                        }`}
+                      >
+                        <MoreHorizontal className="w-4 h-4 shrink-0" />
+                        <span>More</span>
+                      </button>
+                    </div>
+
+                    {/* More Links & Projects Popover Drawer */}
+                    {showMoreMenu && (
+                      <div className="rounded-[16px] bg-[#0e172a]/90 backdrop-blur-xl border border-white/[0.16] p-3 space-y-2.5 shadow-xl">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11.5px] font-semibold text-white/75 uppercase tracking-wider">
+                            Projects, Resume &amp; Quick Links
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openWindow("resume")}
+                              className="px-2.5 py-1 rounded-[8px] bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>Resume PDF</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleExportVCard(selectedContact)}
+                              className="px-2.5 py-1 rounded-[8px] bg-white/[0.1] hover:bg-white/[0.18] text-[11px] font-medium text-white inline-flex items-center gap-1"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>vCard</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {moreLinks.map((item) => (
+                            <a
+                              key={item.id}
+                              href={item.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-2 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.08] flex items-center justify-between gap-2 transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[12px] font-medium text-white truncate">
+                                  {item.label}
+                                </div>
+                                <div className="text-[10.5px] text-white/60 truncate">
+                                  {item.subtitle}
+                                </div>
+                              </div>
+                              <ArrowUpRight className="w-3.5 h-3.5 text-white/65 shrink-0" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {selectedContact.targetWindow && (
+                      <button
+                        type="button"
+                        onClick={() => openWindow(selectedContact.targetWindow)}
+                        className="h-9 px-3 rounded-[12px] bg-[#2563eb]/85 hover:bg-[#2563eb] border border-white/[0.18] backdrop-blur-md flex items-center justify-center gap-2 text-[12px] font-medium text-white transition-colors"
+                      >
+                        <span>
+                          Open {selectedContact.displayName || selectedContact.name}
+                        </span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {selectedContact.websiteUrl && (
+                      <a
+                        href={selectedContact.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-9 px-3 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.14] backdrop-blur-md flex items-center justify-center gap-2 text-[12px] font-medium text-white transition-colors"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Visit {selectedContact.website}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -942,9 +1290,9 @@ export default function ContactWindow() {
       windowId="contact"
       title="Contacts — Sourav Dubey"
       hideTitleBar={true}
-      widthClass={isMobile ? "w-[calc(100vw-12px)]" : "w-[min(94vw,840px)]"}
-      heightClass={isMobile ? "h-[calc(100dvh-116px)]" : "h-[min(86dvh,600px)]"}
-      initialPosition={{ top: 68, left: 150 }}
+      widthClass={isMobile ? "w-[calc(100vw-12px)]" : "w-[min(94vw,880px)]"}
+      heightClass={isMobile ? "h-[calc(100dvh-116px)]" : "h-[min(86dvh,640px)]"}
+      initialPosition={{ top: 60, left: 130 }}
     >
       <ContactBody />
     </WindowFrame>

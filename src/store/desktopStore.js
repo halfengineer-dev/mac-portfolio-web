@@ -105,7 +105,7 @@ export const APP_NAMES = {
   appStore: "App Store",
   portfolioHelp: "Help Viewer",
   jikeleza: "Jikeleza",
-  swairaj: "Swairaj — Ek Pehal",
+  swairaj: "Ek Pehal",
 };
 
 const initialSettings = loadSystemSettingsSnapshot();
@@ -501,6 +501,13 @@ export const useDesktopStore = create((set, get) => ({
   // ---------------------------------------------------------------------------
   openWindow: (id, data = null, options = {}) => {
     const state = get();
+    if (id === "faceonn") {
+      return state.openWindow(
+        "safari",
+        { url: "https://faceonn.com", newTab: true },
+        { recentLabel: "Faceonn (faceonn.com)" }
+      );
+    }
     const target = state.windows[id];
     if (!target) return;
 
@@ -535,7 +542,7 @@ export const useDesktopStore = create((set, get) => ({
       appStore: "App Store",
       portfolioHelp: "Portfolio Help",
       jikeleza: "Jikeleza (Mobile Preview)",
-      swairaj: "Swairaj — Ek Pehal (Mobile Preview)",
+      swairaj: "Ek Pehal (Mobile Preview)",
       txtfile: data?.name || "Document.txt",
       imgfile: data?.name || "Image Preview",
     };
@@ -615,15 +622,18 @@ export const useDesktopStore = create((set, get) => ({
     const target = state.windows[id];
     if (!target) return;
 
-    const nextWindows = {
-      ...state.windows,
-      [id]: {
+    const nextWindows = { ...state.windows };
+    if (id.startsWith("finder-win-")) {
+      delete nextWindows[id];
+    } else {
+      nextWindows[id] = {
         ...target,
         isOpen: false,
         isMinimized: false,
         isMaximized: false,
-      },
-    };
+        data: id === "safari" ? null : target.data,
+      };
+    }
 
     // Find next topmost visible window
     const openCandidates = Object.entries(nextWindows)
@@ -634,7 +644,7 @@ export const useDesktopStore = create((set, get) => ({
     set({
       windows: nextWindows,
       focusedWindowId: nextFocused,
-      activeAppId: nextFocused || "finder",
+      activeAppId: nextFocused ? (nextFocused.startsWith("finder-win-") ? "finder" : nextFocused) : "finder",
       activeMenu: null,
       ...(id === "terminal"
         ? {
@@ -664,7 +674,7 @@ export const useDesktopStore = create((set, get) => ({
     set({
       windows: nextWindows,
       focusedWindowId: nextFocused,
-      activeAppId: nextFocused || "finder",
+      activeAppId: nextFocused ? (nextFocused.startsWith("finder-win-") ? "finder" : nextFocused) : "finder",
       activeMenu: null,
       ...(id === "terminal"
         ? {
@@ -689,7 +699,7 @@ export const useDesktopStore = create((set, get) => ({
       },
       highestZIndex: nextZ,
       focusedWindowId: id,
-      activeAppId: id,
+      activeAppId: id.startsWith("finder-win-") ? "finder" : id,
     });
   },
 
@@ -706,7 +716,7 @@ export const useDesktopStore = create((set, get) => ({
       },
       highestZIndex: nextZ,
       focusedWindowId: id,
-      activeAppId: id,
+      activeAppId: id.startsWith("finder-win-") ? "finder" : id,
     });
   },
 
@@ -769,6 +779,39 @@ export const useDesktopStore = create((set, get) => ({
   // ---------------------------------------------------------------------------
   // Finder Navigation & View Actions
   // ---------------------------------------------------------------------------
+  openNewFinderWindow: (initialFolderId = null) => {
+    const state = get();
+    if (!state.windows.finder?.isOpen) {
+      state.openWindow("finder", initialFolderId ? { initialFolderId } : null);
+      if (initialFolderId) {
+        set({ finderFolderId: initialFolderId });
+      }
+      return "finder";
+    }
+    let idx = 2;
+    while (state.windows[`finder-win-${idx}`]) {
+      idx += 1;
+    }
+    const newId = `finder-win-${idx}`;
+    const nextZ = state.highestZIndex + 1;
+    set({
+      windows: {
+        ...state.windows,
+        [newId]: {
+          isOpen: true,
+          isMinimized: false,
+          isMaximized: false,
+          zIndex: nextZ,
+          data: initialFolderId ? { initialFolderId } : null,
+        },
+      },
+      highestZIndex: nextZ,
+      focusedWindowId: newId,
+      activeAppId: "finder",
+      activeMenu: null,
+    });
+    return newId;
+  },
   setFinderLocation: (location, folderId = null) =>
     set({ finderLocation: location, finderFolderId: folderId, finderSelectedItemId: null }),
   setFinderFolderId: (folderId) => set({ finderFolderId: folderId, finderSelectedItemId: null }),

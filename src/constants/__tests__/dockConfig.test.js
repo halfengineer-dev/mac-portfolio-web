@@ -39,3 +39,14 @@ test("areDockOrdersEqual compares order arrays strictly", () => {
   assert.equal(areDockOrdersEqual(["a", "b"], ["b", "a"]), false);
   assert.equal(areDockOrdersEqual(["a"], ["a", "b"]), false);
 });
+
+test("DEFAULT_DOCK_ORDER excludes vscode/notion/youtube and centers major projects", () => {
+  assert.ok(!DEFAULT_DOCK_ORDER.includes("vscode"));
+  assert.ok(!DEFAULT_DOCK_ORDER.includes("notion"));
+  assert.ok(!DEFAULT_DOCK_ORDER.includes("youtube"));
+
+  const jIdx = DEFAULT_DOCK_ORDER.indexOf("jikeleza");
+  const sIdx = DEFAULT_DOCK_ORDER.indexOf("swairaj");
+  const fIdx = DEFAULT_DOCK_ORDER.indexOf("faceonn");
+  assert.ok(jIdx > 0 && sIdx === jIdx + 1 && fIdx === sIdx + 1);
+});

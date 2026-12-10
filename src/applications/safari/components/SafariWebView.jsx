@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Globe, Loader2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Globe, KeyRound, Loader2, X } from "lucide-react";
+import { useDesktopStore } from "../../../store/desktopStore.js";
 import { useSafariStore } from "../store/safariStore.js";
 import SafariDeveloperPanel from "./SafariDeveloperPanel.jsx";
 import SafariFindBar from "./SafariFindBar.jsx";
@@ -18,6 +19,9 @@ export default function SafariWebView({ tab, isPrivate = false, onContextMenu })
   const viewportRef = useRef(null);
   const contentRef = useRef(null);
   const [slowHintKey, setSlowHintKey] = useState(null);
+  const [demoBarDismissedKey, setDemoBarDismissedKey] = useState(null);
+  const [copiedField, setCopiedField] = useState(null);
+  const showToast = useDesktopStore((s) => s.showToast);
 
   const tabKey = tab ? `${tab.id}-${tab.url}-${reloadNonce}` : "";
   const slowExternalHint = slowHintKey === tabKey;
@@ -55,6 +59,19 @@ export default function SafariWebView({ tab, isPrivate = false, onContextMenu })
     }
   })();
 
+  const isFaceonnSite =
+    tab.pageType === "external" && /(?:^|\.)faceonn\.com$/i.test(externalDomain || "");
+  const showFaceonnDemoBar = isFaceonnSite && demoBarDismissedKey !== tabKey;
+
+  const copyCredential = (field, value) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedField(field);
+    showToast?.(`Copied Faceonn ${field}`, value);
+    setTimeout(() => {
+      setCopiedField((prev) => (prev === field ? null : prev));
+    }, 1800);
+  };
+
   return (
     <div
       ref={viewportRef}
@@ -88,6 +105,94 @@ export default function SafariWebView({ tab, isPrivate = false, onContextMenu })
 
         {tab.pageType === "external" && (
           <div className="relative flex-1 flex flex-col min-h-0 bg-white">
+            {/* Faceonn Working Demo Credentials Banner */}
+            {showFaceonnDemoBar && (
+              <div className="px-3 py-2 bg-gradient-to-r from-[#eef2ff] via-[#f5f3ff] to-[#ecfeff] dark:from-[#1b1834] dark:via-[#1e1b3a] dark:to-[#13293d] border-b border-indigo-200/80 dark:border-indigo-500/30 text-[var(--text-primary)] text-[11.5px] flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-200">
+                    <img
+                      src="/images/apps/faceonn/app-icon.png"
+                      alt=""
+                      className="w-4 h-4 rounded-[4px] object-cover shrink-0"
+                    />
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>Demo Account</span>
+                  </span>
+
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-white/85 dark:bg-black/30 border border-black/10 dark:border-white/15">
+                    <span className="opacity-65">Email:</span>
+                    <code className="font-mono font-semibold select-all">demo@gmail.com</code>
+                    <button
+                      type="button"
+                      onClick={() => copyCredential("Email", "demo@gmail.com")}
+                      className="ml-0.5 p-0.5 rounded hover:bg-black/8 dark:hover:bg-white/12 text-[#007aff]"
+                      title="Copy demo email"
+                    >
+                      {copiedField === "Email" ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-white/85 dark:bg-black/30 border border-black/10 dark:border-white/15">
+                    <span className="opacity-65">Password:</span>
+                    <code className="font-mono font-semibold select-all">demo@123</code>
+                    <button
+                      type="button"
+                      onClick={() => copyCredential("Password", "demo@123")}
+                      className="ml-0.5 p-0.5 rounded hover:bg-black/8 dark:hover:bg-white/12 text-[#007aff]"
+                      title="Copy demo password"
+                    >
+                      {copiedField === "Password" ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className="hidden lg:inline text-[10.5px] opacity-70"
+                    title="Cross-site iframe previews may block session cookies in some browsers"
+                  >
+                    If login loops, open directly:
+                  </span>
+                  <a
+                    href={tab.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2 py-0.5 rounded-[6px] bg-[#007aff] text-white font-semibold hover:brightness-110 inline-flex items-center gap-1"
+                  >
+                    <span>Open Full App</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setDemoBarDismissedKey(tabKey)}
+                    aria-label="Hide demo credentials banner"
+                    className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/15 opacity-70 hover:opacity-100"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isFaceonnSite && !showFaceonnDemoBar && (
+              <button
+                type="button"
+                onClick={() => setDemoBarDismissedKey(null)}
+                className="absolute bottom-3 right-3 z-20 px-2.5 py-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-semibold shadow-lg flex items-center gap-1.5 hover:brightness-110"
+              >
+                <KeyRound className="w-3 h-3" />
+                <span>Demo Credentials</span>
+              </button>
+            )}
+
             {/* External Embed Compatibility Notice / Slow Hint Bar */}
             {slowExternalHint && (
               <div className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100 text-[11.5px] flex items-center justify-between gap-2 shrink-0">
@@ -138,7 +243,8 @@ export default function SafariWebView({ tab, isPrivate = false, onContextMenu })
               key={`${tab.id}-${tab.url}-${reloadNonce}`}
               src={tab.url}
               title={tab.title || externalDomain}
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"
+              allow="camera; microphone; display-capture; clipboard-write; fullscreen"
               referrerPolicy="no-referrer"
               onLoad={() => markTabLoaded(tab.id)}
               onError={() =>

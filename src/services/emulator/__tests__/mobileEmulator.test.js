@@ -22,6 +22,8 @@ import { useEmulatorStore } from "../../../stores/emulatorStore.js";
 import { calculateJikelezaFare } from "../../../applications/jikeleza/data/jikelezaDemoData.js";
 import { useJikelezaPreviewStore } from "../../../applications/jikeleza/store/jikelezaPreviewStore.js";
 import { useSwairajPreviewStore } from "../../../applications/swairaj/store/swairajPreviewStore.js";
+import { SWAIRAJ_ONBOARDING_SLIDES } from "../../../applications/swairaj/data/swairajDemoData.js";
+import { fetchEkPehalPublicFeed } from "../../../applications/swairaj/services/ekPehalApi.js";
 import { WINDOW_CONFIG } from "../../../constants/index.js";
 
 test("previewConfig enforces strict isolation locks and guards actions", () => {
@@ -115,9 +117,26 @@ test("Jikeleza fare calculation and simulated passenger/driver flows work safely
   assert.equal(useJikelezaPreviewStore.getState().driverRidePhase, "to_pickup");
 });
 
-test("Swairaj guest feed, polls, comments, and demo-only report isolation work", () => {
+test("Ek Pehal onboarding, guest feed, polls, comments, and demo-only report isolation work", () => {
+  assert.equal(SWAIRAJ_ONBOARDING_SLIDES.length, 3);
+  assert.deepEqual(
+    SWAIRAJ_ONBOARDING_SLIDES.map((s) => [s.titleLine1, s.titleLine2]),
+    [
+      ["Raise Your", "Voice"],
+      ["Constructive", "Dialogue"],
+      ["Be", "Change"],
+    ]
+  );
+
   const sStore = useSwairajPreviewStore.getState();
   sStore.resetAll();
+  sStore.navigate("onboarding");
+  sStore.setOnboardingIndex(2);
+  assert.equal(useSwairajPreviewStore.getState().onboardingIndex, 2);
+  sStore.completeOnboarding();
+  assert.equal(useSwairajPreviewStore.getState().screen, "feed");
+  assert.equal(useSwairajPreviewStore.getState().isGuestMode, true);
+
   sStore.enterGuestFeed();
   assert.equal(useSwairajPreviewStore.getState().screen, "feed");
 
@@ -150,9 +169,102 @@ test("Swairaj guest feed, polls, comments, and demo-only report isolation work",
   });
   assert.equal(useSwairajPreviewStore.getState().posts.length, initialCount + 1);
   assert.equal(useSwairajPreviewStore.getState().screen, "feed");
+
+  // Demo OTP login & signup flow
+  sStore.startDemoOtpFlow({
+    mode: "signup",
+    method: "phone",
+    phone: "9876543210",
+    fullName: "Aarav Sharma",
+    role: "leader",
+  });
+  assert.equal(useSwairajPreviewStore.getState().screen, "otp");
+  sStore.completeDemoOtp();
+  assert.equal(useSwairajPreviewStore.getState().screen, "feed");
+  assert.equal(useSwairajPreviewStore.getState().isGuestMode, false);
+  assert.equal(useSwairajPreviewStore.getState().demoUser.name, "Aarav Sharma");
+  assert.equal(useSwairajPreviewStore.getState().demoUser.role, "leader");
+
+  // Sidebar linked screens navigation
+  const sidebarRoutes = [
+    "civic-activity",
+    "explore-communities",
+    "leaderboard",
+    "achievements",
+    "impact-points",
+    "saved-posts",
+    "platform-values",
+    "help-support",
+    "settings",
+    "about",
+  ];
+  for (const route of sidebarRoutes) {
+    sStore.navigate(route);
+    assert.equal(useSwairajPreviewStore.getState().screen, route);
+  }
+  assert.equal(sStore.goBack(), true);
+  assert.equal(useSwairajPreviewStore.getState().screen, "settings");
 });
 
-test("Portfolio window manager and Dock register Jikeleza & Swairaj without duplicates", () => {
+test("fetchEkPehalPublicFeed maps live API posts and updates preview store safely", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /^https:\/\/api\.ekpehalwelfare\.org\/api\/posts\?/);
+    return {
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: [
+          {
+            id: 221,
+            type: "good_work",
+            title: "Village dispensary got new medical equipment",
+            content: "New ECG machine and ambulance.",
+            image: "posts/221/photo.webp",
+            location: "Sangrur",
+            likesCount: 258,
+            commentsCount: 58,
+            repostsCount: 0,
+            viewsCount: 7645,
+            createdAt: "2026-07-21T10:03:22.474Z",
+            author: {
+              id: 164,
+              username: "rajinder_kaur66",
+              name: "Rajinder Kaur",
+              image: "https://ui-avatars.com/api/?name=Rajinder+Kaur",
+              userType: "volunteer",
+            },
+            isLiked: false,
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const mapped = await fetchEkPehalPublicFeed({ category: "for-you", size: 5 });
+    assert.equal(mapped.length, 1);
+    assert.equal(mapped[0].id, "live-221");
+    assert.equal(
+      mapped[0].image,
+      "https://pub-fb4d18ca0789496daa7a24a9725af5d3.r2.dev/posts/221/photo.webp"
+    );
+    assert.equal(mapped[0].author.name, "Rajinder Kaur");
+
+    const sStore = useSwairajPreviewStore.getState();
+    sStore.resetAll();
+    await sStore.fetchLiveFeed("for-you", { force: true });
+    assert.equal(useSwairajPreviewStore.getState().feedSource, "live");
+    assert.equal(
+      useSwairajPreviewStore.getState().liveFeedByCategory["for-you"][0].id,
+      "live-221"
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Portfolio window manager and Dock register Jikeleza & Ek Pehal without duplicates", () => {
   assert.ok(WINDOW_CONFIG.jikeleza);
   assert.ok(WINDOW_CONFIG.swairaj);
   assert.equal(WINDOW_CONFIG.jikeleza.isOpen, false);
@@ -163,13 +275,14 @@ test("Portfolio window manager and Dock register Jikeleza & Swairaj without dupl
     "utf8"
   );
   assert.match(desktopStoreSrc, /jikeleza:\s*"Jikeleza"/);
-  assert.match(desktopStoreSrc, /swairaj:\s*"Swairaj — Ek Pehal"/);
+  assert.match(desktopStoreSrc, /swairaj:\s*"Ek Pehal"/);
 
   const dockSrc = fs.readFileSync(
-    path.resolve("src/components/Desktop/Dock.jsx"),
+    path.resolve("src/constants/dockConfig.js"),
     "utf8"
   );
   assert.match(dockSrc, /id:\s*"jikeleza"/);
   assert.match(dockSrc, /id:\s*"swairaj"/);
+  assert.match(dockSrc, /name:\s*"Ek Pehal"/);
   assert.match(dockSrc, /focusOnlyOnReclick:\s*true/);
 });

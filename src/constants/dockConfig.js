@@ -4,13 +4,7 @@ export const DOCK_PRIMARY_APPS = [
   { id: "calendar", name: "Calendar", customIcon: "calendar", kind: "window" },
   { id: "weather", name: "Weather", customIcon: "weather", kind: "window" },
   { id: "music", name: "Music", customIcon: "music", kind: "window" },
-  { id: "vscode", name: "VS Code", icon: "/images/vscode-dock.png", kind: "custom" },
-  { id: "notion", name: "Notion", icon: "/images/notion-dock.png", kind: "custom" },
-  { id: "youtube", name: "YouTube", icon: "/images/youtube-dock.png", kind: "custom" },
   { id: "photos", name: "Gallery", icon: "/images/photos.png", kind: "window" },
-  { id: "contact", name: "Contact", icon: "/images/contact.png", kind: "window" },
-  { id: "terminal", name: "Terminal", icon: "/images/terminal-dock.png", kind: "window" },
-  { id: "resume", name: "Resume", icon: "/images/pdf.png", kind: "window" },
   {
     id: "jikeleza",
     name: "Jikeleza",
@@ -21,12 +15,22 @@ export const DOCK_PRIMARY_APPS = [
   },
   {
     id: "swairaj",
-    name: "Swairaj",
+    name: "Ek Pehal",
     icon: "/images/apps/swairaj/app-icon.png",
     kind: "window",
     roundedSquircle: true,
     focusOnlyOnReclick: true,
   },
+  {
+    id: "faceonn",
+    name: "Faceonn",
+    icon: "/images/apps/faceonn/app-icon.png",
+    kind: "custom",
+    roundedSquircle: true,
+  },
+  { id: "contact", name: "Contact", icon: "/images/contact.png", kind: "window" },
+  { id: "terminal", name: "Terminal", icon: "/images/terminal-dock.png", kind: "window" },
+  { id: "resume", name: "Resume", icon: "/images/pdf.png", kind: "window" },
   { id: "appStore", name: "App Store", icon: "/images/appstore-dock.png", kind: "window" },
 ];
 

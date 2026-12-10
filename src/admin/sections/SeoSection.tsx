@@ -167,7 +167,7 @@ export default function SeoSection({
       <AdminCard title="Search & Social Card Preview">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="p-4 rounded-[12px] border border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.02] space-y-1">
-            <div className="text-[11px] text-[var(--text-tertiary)]">{seo.canonicalUrl || "https://souravdubey.dev"}</div>
+            <div className="text-[11px] text-[var(--text-tertiary)]">{seo.canonicalUrl || "https://souravl.frpc.tech"}</div>
             <div className="text-[16px] font-semibold text-[#1a0dab] dark:text-[#8ab4f8]">{seo.pageTitle}</div>
             <p className="text-[12.5px] text-[var(--text-secondary)]">{seo.metaDescription}</p>
           </div>

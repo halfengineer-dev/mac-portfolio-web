@@ -6,6 +6,7 @@ import {
   FileText,
   FolderGit2,
   Globe,
+  KeyRound,
   Mail,
   MapPin,
   Plus,
@@ -103,6 +104,47 @@ export default function SafariPortfolioPages({ tab }) {
               )}
             </div>
           </div>
+
+          {project.demoCredentials && (
+            <div className="p-4 rounded-[14px] border border-indigo-200/80 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-indigo-700 dark:text-indigo-200">
+                  <KeyRound className="w-4 h-4" />
+                  <span>Live Demo Credentials (faceonn.com)</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                  <span className="px-2 py-0.5 rounded bg-white/80 dark:bg-black/30 border border-black/10 dark:border-white/15">
+                    Email: <code className="font-mono font-semibold">{project.demoCredentials.email}</code>
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white/80 dark:bg-black/30 border border-black/10 dark:border-white/15">
+                    Password: <code className="font-mono font-semibold">{project.demoCredentials.password}</code>
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(project.demoCredentials.email).catch(() => {});
+                    showToast("Email Copied", project.demoCredentials.email);
+                  }}
+                  className="px-2.5 py-1.5 rounded-[8px] bg-white/90 dark:bg-white/10 border border-black/10 dark:border-white/15 text-[11.5px] font-medium inline-flex items-center gap-1"
+                >
+                  <Copy className="w-3 h-3" /> Copy Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(project.demoCredentials.password).catch(() => {});
+                    showToast("Password Copied", project.demoCredentials.password);
+                  }}
+                  className="px-2.5 py-1.5 rounded-[8px] bg-white/90 dark:bg-white/10 border border-black/10 dark:border-white/15 text-[11.5px] font-medium inline-flex items-center gap-1"
+                >
+                  <Copy className="w-3 h-3" /> Copy Password
+                </button>
+              </div>
+            </div>
+          )}
 
           {project.previewImage && (
             <div className="rounded-[16px] overflow-hidden border border-[var(--os-separator)] bg-black/5">
@@ -276,6 +318,39 @@ export default function SafariPortfolioPages({ tab }) {
             </div>
           )}
 
+          {(owner.phone || owner.website) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {owner.phone && (
+                <div className="p-3.5 rounded-[14px] border border-[var(--os-separator)] bg-black/[0.025] dark:bg-white/[0.04] flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium truncate">{owner.phone}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(owner.phone).catch(() => {});
+                      showToast("Phone Copied", owner.phone);
+                    }}
+                    className="px-2.5 py-1 rounded-[8px] bg-black/7 dark:bg-white/10 text-[11.5px] font-medium shrink-0"
+                  >
+                    Copy
+                  </button>
+                </div>
+              )}
+              {owner.website && (
+                <a
+                  href={owner.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3.5 rounded-[14px] border border-[var(--os-separator)] bg-black/[0.025] dark:bg-white/[0.04] flex items-center justify-between gap-2 hover:border-[#0a84ff]/50"
+                >
+                  <span className="text-[13px] font-medium truncate">
+                    {owner.website.replace(/^https?:\/\//, "")}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                </a>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {liveSocials.map((s) => (
               <div
@@ -375,9 +450,9 @@ export default function SafariPortfolioPages({ tab }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--os-separator)] pb-5">
           <div className="flex items-center gap-4">
             <img
-              src={owner.avatar || "/images/adrian.jpg"}
+              src={owner.avatar || "/images/profile.png"}
               alt={owner.name}
-              className="w-16 h-16 rounded-full object-cover border border-[var(--os-separator)] shrink-0"
+              className="w-16 h-16 rounded-full object-cover object-top border border-[var(--os-separator)] shrink-0"
             />
             <div>
               <h1 className="text-[22px] font-bold">{owner.name}</h1>
@@ -444,7 +519,7 @@ export default function SafariPortfolioPages({ tab }) {
           >
             <div className="font-semibold text-[13px]">Contact & Socials</div>
             <p className="text-[11.5px] opacity-70 mt-1">
-              GitHub, LinkedIn, X, and direct email.
+              GitHub, LinkedIn, LeetCode, Code360 &amp; direct email.
             </p>
           </button>
         </div>

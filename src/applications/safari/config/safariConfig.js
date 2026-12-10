@@ -57,33 +57,22 @@ export const INITIAL_TAB_GROUPS = [
     name: "Mobile Apps",
     isPrivate: false,
     icon: "smartphone",
-    presetUrls: ["portfolio://projects/jikeleza", "portfolio://projects/faceonn"],
+    presetUrls: ["portfolio://projects/jikeleza", "portfolio://projects/ek-pehal"],
   },
   {
     id: "full-stack",
     name: "Full Stack",
     isPrivate: false,
     icon: "layers",
-    presetUrls: [
-      "portfolio://projects/ek-pehal",
-      "portfolio://projects/myastalife",
-      "portfolio://projects/swairaj",
-    ],
-  },
-  {
-    id: "blockchain",
-    name: "Blockchain",
-    isPrivate: false,
-    icon: "blocks",
-    presetUrls: ["portfolio://projects/chainvault"],
+    presetUrls: ["portfolio://projects/faceonn", "portfolio://projects/ek-pehal"],
   },
   {
     id: "personal",
-    name: "Personal Projects",
+    name: "Portfolio",
     isPrivate: false,
     icon: "sparkles",
     presetUrls: [
-      "portfolio://projects/ai-resume-analyzer",
+      "portfolio://projects",
       "portfolio://resume",
       "portfolio://articles",
     ],
@@ -187,6 +176,15 @@ export const DEFAULT_BOOKMARKS = [
 ];
 
 export const DEFAULT_READING_LIST = [
+  {
+    id: "rl-faceonn",
+    title: "Faceonn — HD Video Conferencing (faceonn.com)",
+    url: "https://faceonn.com",
+    favicon: "/images/apps/faceonn/app-icon.png",
+    addedAt: "2026-12-09T10:00:00.000Z",
+    isRead: false,
+    inaccessible: false,
+  },
   {
     id: "rl-jikeleza",
     title: "Jikeleza — React Native Mobility Architecture",

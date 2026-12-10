@@ -1,6 +1,8 @@
 import { APP_NAMES } from "../../../store/desktopStore";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { useCalendarStore } from "../../../applications/calendar/store/calendarStore";
+import { useFinderStore } from "../../../applications/finder/store/finderStore.js";
+import { SYSTEM_IDS } from "../../../applications/finder/types/finderTypes.js";
 import { useMusicStore } from "../../../applications/music/store/musicStore";
 import { useSafariStore } from "../../../applications/safari/store/safariStore";
 import { useWeatherStore } from "../../../applications/weather/store/weatherStore";
@@ -85,10 +87,20 @@ export function getAppleMenuItems(store) {
 }
 
 export function getApplicationMenus(store) {
-  const activeAppId = store.activeAppId || "finder";
+  const rawActiveId = store.activeAppId || "finder";
+  const activeAppId = rawActiveId.startsWith("finder-win-") ? "finder" : rawActiveId;
   const activeAppName = APP_NAMES[activeAppId] || "Finder";
   const focusedId = store.focusedWindowId;
   const focusedOpen = Boolean(focusedId && store.windows[focusedId]?.isOpen);
+  const activeFinderWindowId =
+    focusedId && (focusedId === "finder" || focusedId.startsWith("finder-win-"))
+      ? focusedId
+      : "finder";
+  const finderState = useFinderStore.getState();
+  const finderTab = finderState.getActiveTab(activeFinderWindowId);
+  const finderCurrentFolder = finderTab ? finderState.nodes[finderTab.locationId] : null;
+  const finderSelectedIds = finderTab?.selectedIds || [];
+  const finderCanWrite = Boolean(finderCurrentFolder?.allowVisitorChildren);
 
   const openWindowsList = Object.entries(store.windows).filter(
     ([, w]) => w.isOpen
@@ -340,18 +352,39 @@ export function getApplicationMenus(store) {
     {
       id: "new-finder",
       label: activeAppId === "safari" ? "New Article View" : "New Finder Window",
-      shortcut: "⇧⌘N",
+      shortcut: "⌘N",
       action: () =>
         activeAppId === "safari"
           ? store.openWindow("safari")
-          : store.openWindow("finder", null, { finderLocation: "work", finderFolderId: null }),
+          : store.openNewFinderWindow?.() ||
+            store.openWindow("finder", null, { finderLocation: "work", finderFolderId: null }),
     },
-    {
-      id: "new-folder",
-      label: "New Folder",
-      shortcut: "⇧⌘N",
-      disabled: true, // Portfolio filesystem is read-only
-    },
+    ...(activeAppId === "finder"
+      ? [
+          {
+            id: "finder-new-tab",
+            label: "New Tab",
+            shortcut: "⌘T",
+            action: () => {
+              store.openWindow("finder");
+              finderState.createTab(activeFinderWindowId);
+            },
+          },
+          {
+            id: "new-folder",
+            label: "New Folder",
+            shortcut: "⇧⌘N",
+            disabled: !finderCanWrite,
+            action: () => finderState.createNewFolder(activeFinderWindowId),
+          },
+          {
+            id: "new-file",
+            label: "New Document...",
+            disabled: !finderCanWrite,
+            action: () => finderState.openNewFileModal(activeFinderWindowId),
+          },
+        ]
+      : []),
     {
       id: "open-item",
       label: "Open",
@@ -371,14 +404,24 @@ export function getApplicationMenus(store) {
       id: "get-info",
       label: "Get Info",
       shortcut: "⌘I",
-      action: () => store.openWindow("aboutThisMac"),
+      action: () => {
+        if (activeAppId === "finder" && (finderSelectedIds[0] || finderCurrentFolder?.id)) {
+          finderState.openGetInfo(finderSelectedIds[0] || finderCurrentFolder.id);
+        } else {
+          store.openWindow("aboutThisMac");
+        }
+      },
     },
     { separator: true },
     {
       id: "move-trash",
       label: "Move to Trash",
       shortcut: "⌘⌫",
-      disabled: true,
+      disabled:
+        activeAppId !== "finder" ||
+        finderSelectedIds.length === 0 ||
+        !finderSelectedIds.every((id) => finderState.nodes[id]?.origin === "visitor"),
+      action: () => finderState.moveItemsToTrash(activeFinderWindowId, finderSelectedIds),
     },
   ];
 
@@ -386,23 +429,52 @@ export function getApplicationMenus(store) {
     { id: "undo", label: "Undo", shortcut: "⌘Z", disabled: true },
     { id: "redo", label: "Redo", shortcut: "⇧⌘Z", disabled: true },
     { separator: true },
-    { id: "cut", label: "Cut", shortcut: "⌘X", disabled: true },
+    {
+      id: "cut",
+      label: "Cut",
+      shortcut: "⌘X",
+      disabled: activeAppId !== "finder" || finderSelectedIds.length === 0,
+      action: () => finderState.cutSelection(activeFinderWindowId, finderSelectedIds),
+    },
     {
       id: "copy",
-      label: "Copy Portfolio Link",
+      label: activeAppId === "finder" && finderSelectedIds.length > 0 ? "Copy" : "Copy Portfolio Link",
       shortcut: "⌘C",
-      action: copyPortfolioLink,
+      action: () =>
+        activeAppId === "finder" && finderSelectedIds.length > 0
+          ? finderState.copySelection(activeFinderWindowId, finderSelectedIds)
+          : copyPortfolioLink(),
     },
-    { id: "paste", label: "Paste", shortcut: "⌘V", disabled: true },
+    {
+      id: "paste",
+      label: "Paste",
+      shortcut: "⌘V",
+      disabled: activeAppId !== "finder" || !finderState.clipboard?.nodeIds?.length || !finderCanWrite,
+      action: () => finderState.pasteIntoFolder(activeFinderWindowId),
+    },
+    {
+      id: "duplicate",
+      label: "Duplicate",
+      shortcut: "⌘D",
+      disabled: activeAppId !== "finder" || finderSelectedIds.length === 0 || !finderCanWrite,
+      action: () => finderState.duplicateSelection(activeFinderWindowId, finderSelectedIds),
+    },
     {
       id: "select-all",
       label: "Select All",
       shortcut: "⌘A",
       disabled: !focusedOpen,
       action: () => {
-        const selection = window.getSelection();
-        if (selection) {
-          store.showToast("Selected Content", `${activeAppName} content highlighted`);
+        if (activeAppId === "finder" && finderCurrentFolder) {
+          const childIds = Object.values(finderState.nodes)
+            .filter((n) => n.parentId === finderCurrentFolder.id)
+            .map((n) => n.id);
+          finderState.selectAll(activeFinderWindowId, childIds);
+        } else {
+          const selection = window.getSelection();
+          if (selection) {
+            store.showToast("Selected Content", `${activeAppName} content highlighted`);
+          }
         }
       },
     },
@@ -549,8 +621,9 @@ export function getApplicationMenus(store) {
             id: "view-icons",
             label: "As Icons",
             shortcut: "⌘1",
-            checked: store.finderViewMode === "icons",
+            checked: finderState.preferences.viewMode === "icons",
             action: () => {
+              finderState.setPreference("viewMode", "icons");
               store.setFinderViewMode("icons");
               store.openWindow("finder");
             },
@@ -559,8 +632,9 @@ export function getApplicationMenus(store) {
             id: "view-list",
             label: "As List",
             shortcut: "⌘2",
-            checked: store.finderViewMode === "list",
+            checked: finderState.preferences.viewMode === "list",
             action: () => {
+              finderState.setPreference("viewMode", "list");
               store.setFinderViewMode("list");
               store.openWindow("finder");
             },
@@ -569,8 +643,9 @@ export function getApplicationMenus(store) {
             id: "view-columns",
             label: "As Columns",
             shortcut: "⌘3",
-            checked: store.finderViewMode === "columns",
+            checked: finderState.preferences.viewMode === "columns",
             action: () => {
+              finderState.setPreference("viewMode", "columns");
               store.setFinderViewMode("columns");
               store.openWindow("finder");
             },
@@ -579,13 +654,26 @@ export function getApplicationMenus(store) {
             id: "view-gallery",
             label: "As Gallery",
             shortcut: "⌘4",
-            checked: store.finderViewMode === "gallery",
+            checked: finderState.preferences.viewMode === "gallery",
             action: () => {
+              finderState.setPreference("viewMode", "gallery");
               store.setFinderViewMode("gallery");
               store.openWindow("finder");
             },
           },
           { separator: true },
+          {
+            id: "toggle-pathbar",
+            label: finderState.preferences.showPathBar ? "Hide Path Bar" : "Show Path Bar",
+            shortcut: "⌥⌘P",
+            action: () => finderState.setPreference("showPathBar", !finderState.preferences.showPathBar),
+          },
+          {
+            id: "toggle-statusbar",
+            label: finderState.preferences.showStatusBar ? "Hide Status Bar" : "Show Status Bar",
+            shortcut: "⌘/",
+            action: () => finderState.setPreference("showStatusBar", !finderState.preferences.showStatusBar),
+          },
           {
             id: "toggle-toolbar",
             label: store.finderShowToolbar ? "Hide Toolbar" : "Show Toolbar",
@@ -678,6 +766,39 @@ export function getApplicationMenus(store) {
           terminalTab: "experience",
           recentLabel: "Experience",
         }),
+    },
+    {
+      id: "go-documents",
+      label: "Documents",
+      action: () => {
+        store.openWindow("finder");
+        finderState.navigateTo(activeFinderWindowId, SYSTEM_IDS.DOCUMENTS);
+      },
+    },
+    {
+      id: "go-desktop",
+      label: "Desktop",
+      action: () => {
+        store.openWindow("finder");
+        finderState.navigateTo(activeFinderWindowId, SYSTEM_IDS.DESKTOP);
+      },
+    },
+    {
+      id: "go-downloads",
+      label: "Downloads",
+      action: () => {
+        store.openWindow("finder");
+        finderState.navigateTo(activeFinderWindowId, SYSTEM_IDS.DOWNLOADS);
+      },
+    },
+    {
+      id: "go-to-folder",
+      label: "Go to Folder...",
+      shortcut: "⇧⌘G",
+      action: () => {
+        store.openWindow("finder");
+        finderState.openGoToFolder(activeFinderWindowId);
+      },
     },
     { separator: true },
     {

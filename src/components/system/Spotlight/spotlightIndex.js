@@ -8,6 +8,8 @@ import { useCalendarStore } from "../../../applications/calendar/store/calendarS
 import { useMusicStore } from "../../../applications/music/store/musicStore";
 import { getDynamicPortfolioResources, portfolioResources } from "../../../applications/safari/config/portfolioResources";
 import { SIDEBAR_GROUPS } from "../../../applications/settings/config/settingsConfig";
+import { useFinderStore } from "../../../applications/finder/store/finderStore.js";
+import { getVirtualPath, isInTrash } from "../../../applications/finder/engine/vfsEngine.js";
 import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge";
 
 export function buildSpotlightIndex(store) {
@@ -295,19 +297,36 @@ export function buildSpotlightIndex(store) {
     {
       id: "app-swairaj-mobile",
       category: "Applications",
-      title: "Swairaj — Ek Pehal (Mobile Emulator)",
+      title: "Ek Pehal (Mobile Emulator)",
       subtitle: "Interactive Civic Engagement & Governance App Preview",
-      keywords: "swairaj ek pehal civic engagement governance feed polls mobile emulator iphone android",
+      keywords: "ek pehal swairaj civic engagement governance feed polls mobile emulator iphone android",
       icon: "/images/apps/swairaj/app-icon.png",
       meta: "Mobile App",
       preview: {
-        heading: "Swairaj — Ek Pehal Preview",
+        heading: "Ek Pehal Preview",
         badge: "Mobile Emulator",
         description:
           "Launch Ek Pehal in a realistic smartphone frame with civic feed, polls, governance accountability, search, and demo reporting workflows.",
         tags: ["React Native", "Civic Tech", "Governance", "Demo Mode"],
       },
       action: () => store.openWindow("swairaj"),
+    },
+    {
+      id: "app-faceonn-web",
+      category: "Applications",
+      title: "Faceonn",
+      subtitle: "HD Video Conferencing at faceonn.com (Demo: demo@gmail.com)",
+      keywords: "faceonn faceonn.com video conference meeting webrtc safari demo@gmail.com",
+      icon: "/images/apps/faceonn/app-icon.png",
+      meta: "Web App",
+      preview: {
+        heading: "Faceonn (faceonn.com)",
+        badge: "Safari Web App",
+        description:
+          "Launch Faceonn directly inside Safari. Demo login: demo@gmail.com / demo@123.",
+        tags: ["React", "WebRTC", "Video Conferencing", "faceonn.com"],
+      },
+      action: () => store.openWindow("faceonn"),
     },
     {
       id: "app-calendar",
@@ -448,7 +467,36 @@ export function buildSpotlightIndex(store) {
         tags: [res.owner.location, cms?.profile?.systemIdentity?.portfolioVersion || OWNER_PROFILE.portfolioVersion],
       },
       action: () => store.openWindow("aboutThisMac"),
-    }
+    },
+    ...Object.values(useFinderStore.getState().nodes || {})
+      .filter((n) => n.origin === "visitor" && !n.isHidden && !isInTrash(useFinderStore.getState().nodes, n.id))
+      .slice(0, 30)
+      .map((n) => ({
+        id: `finder-visitor-${n.id}`,
+        category: "Finder Files",
+        title: n.name,
+        subtitle: `${n.kind} · ${getVirtualPath(useFinderStore.getState().nodes, n.parentId)}`,
+        keywords: `${n.name} ${n.kind} ${(n.tags || []).join(" ")} ${(n.content || "").slice(0, 140)}`,
+        icon: n.icon || "/images/txt.png",
+        meta: n.type === "folder" ? "Folder" : n.extension?.toUpperCase() || "File",
+        preview: {
+          heading: n.name,
+          badge: n.kind,
+          description: (n.content || "").slice(0, 180) || getVirtualPath(useFinderStore.getState().nodes, n.id),
+          tags: n.tags || [],
+        },
+        action: () => {
+          if (n.type === "folder") {
+            store.openWindow("finder", null, { finderLocation: "documents", finderFolderId: n.id });
+            useFinderStore.getState().navigateTo("finder", n.id);
+          } else if (n.fileType === "txt" || n.fileType === "md" || n.fileType === "json") {
+            store.openWindow("txtfile", { ...n, finderNodeId: n.id });
+          } else {
+            store.openWindow("finder", null, { finderLocation: "documents", finderFolderId: n.parentId });
+            useFinderStore.getState().navigateTo("finder", n.parentId);
+          }
+        },
+      }))
   );
 
   return items.filter((item) => {

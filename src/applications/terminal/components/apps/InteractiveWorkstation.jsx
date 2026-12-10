@@ -6,7 +6,7 @@ import { OWNER_PROFILE } from "../../../../constants/systemData.js";
 export function InteractiveSsh({ palette, desktopActions, onExit }) {
   const [input, setInput] = useState("");
   const [log, setLog] = useState([
-    { tone: "muted", text: "Connected to portfolio.souravdubey.dev (OpenSSH_9.9 simulated)." },
+    { tone: "muted", text: "Connected to sourav.frpc.tech (OpenSSH_9.9 simulated)." },
     { tone: "success", text: `Welcome to ${OWNER_PROFILE.name}'s Portfolio Workstation!` },
     { tone: "info", text: `${OWNER_PROFILE.role} · ${OWNER_PROFILE.location}` },
     { tone: "muted", text: "Commands: status, stack, projects, jikeleza, resume, contact, exit" },
@@ -98,14 +98,14 @@ export function InteractiveSsh({ palette, desktopActions, onExit }) {
                 item.tone === "success"
                   ? palette.success
                   : item.tone === "info"
-                  ? palette.info
-                  : item.tone === "error"
-                  ? palette.error
-                  : item.tone === "prompt"
-                  ? palette.prompt
-                  : item.tone === "muted"
-                  ? palette.muted
-                  : palette.foreground,
+                    ? palette.info
+                    : item.tone === "error"
+                      ? palette.error
+                      : item.tone === "prompt"
+                        ? palette.prompt
+                        : item.tone === "muted"
+                          ? palette.muted
+                          : palette.foreground,
             }}
           >
             {item.text}

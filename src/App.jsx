@@ -176,7 +176,11 @@ export default function App() {
 
         {/* Lazy-mounted Windows (loaded on demand when opened) */}
         <Suspense fallback={null}>
-          {windows.finder?.isOpen && <FinderWindow />}
+          {Object.entries(windows)
+            .filter(([id, w]) => (id === "finder" || id.startsWith("finder-win-")) && w?.isOpen)
+            .map(([id], idx) => (
+              <FinderWindow key={id} windowId={id} isPrimaryOverlayHost={idx === 0} />
+            ))}
           {windows.terminal?.isOpen && <TerminalWindow />}
           {windows.calendar?.isOpen && <CalendarWindow />}
           {windows.weather?.isOpen && <WeatherWindow />}

@@ -30,6 +30,8 @@ export default function AppleAccountScreen({ onNavigate }) {
   const location = profile?.location || OWNER_PROFILE.location;
   const availability = profile?.currentProfessionalStatus || OWNER_PROFILE.availability;
   const email = profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email;
+  const phone = profile?.showPhonePublic === false ? "" : profile?.phone || OWNER_PROFILE.phone;
+  const website = profile?.website || OWNER_PROFILE.website;
 
   const copyValue = (label, value) => {
     if (!value) return;
@@ -97,6 +99,39 @@ export default function AppleAccountScreen({ onNavigate }) {
                 <Copy className="w-3 h-3" />
                 <span>Copy</span>
               </button>
+            }
+          />
+        )}
+        {phone && (
+          <SettingsRow
+            title="Phone"
+            subtitle={phone}
+            right={
+              <button
+                type="button"
+                onClick={() => copyValue("Phone", phone)}
+                className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
+              </button>
+            }
+          />
+        )}
+        {website && (
+          <SettingsRow
+            title="Portfolio Website"
+            subtitle={website.replace(/^https?:\/\//, "")}
+            right={
+              <a
+                href={website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-[7px] bg-black/[0.06] dark:bg-white/[0.1] hover:bg-[var(--accent-primary)] hover:text-white text-[11.5px] font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <span>Open</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             }
           />
         )}

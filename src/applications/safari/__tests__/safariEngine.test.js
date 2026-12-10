@@ -49,6 +49,14 @@ test("Test 1 & 11: URLResolver handles domains, URLs, search queries, portfolio 
   assert.equal(jikelezaRes.kind, "portfolio");
   assert.equal(jikelezaRes.url, "portfolio://projects/jikeleza");
 
+  const faceonnAlias = resolveAddressInput("faceonn");
+  assert.equal(faceonnAlias.kind, "external");
+  assert.equal(faceonnAlias.url, "https://faceonn.com");
+
+  const faceonnCaseStudy = resolveAddressInput("portfolio://projects/faceonn");
+  assert.equal(faceonnCaseStudy.kind, "portfolio");
+  assert.equal(faceonnCaseStudy.url, "portfolio://projects/faceonn");
+
   // Security: javascript:, data:, vbscript:, embedded credentials, malformed URLs
   for (const dangerous of [
     "javascript:alert(1)",
@@ -189,15 +197,17 @@ test("Test 5 & 6: Portfolio Resource Registry includes Resume PDF and all config
   const projectIds = portfolioResources.projects.map((p) => p.id);
   for (const required of [
     "jikeleza",
-    "faceonn",
     "ek-pehal",
-    "myastalife",
-    "swairaj",
-    "chainvault",
-    "ai-resume-analyzer",
+    "faceonn",
   ]) {
     assert.ok(projectIds.includes(required), `Missing project ${required}`);
   }
+  assert.ok(!projectIds.includes("chainvault"));
+  assert.ok(!projectIds.includes("ai-resume-analyzer"));
+  const faceonnProj = portfolioResources.projects.find((p) => p.id === "faceonn");
+  assert.equal(faceonnProj.liveUrl, "https://faceonn.com");
+  assert.equal(faceonnProj.demoCredentials.email, "demo@gmail.com");
+  assert.equal(faceonnProj.demoCredentials.password, "demo@123");
 });
 
 test("Test 7 & 8: Bookmarks and History persist to storage and reload cleanly", async () => {
@@ -232,14 +242,14 @@ test("Test 9: Private browsing isolates history and never persists private tabs"
 
   const historyBefore = useSafariStore.getState().history.length;
   useSafariStore.getState().switchTabGroup("private");
-  await useSafariStore.getState().navigate("portfolio://projects/swairaj");
+  await useSafariStore.getState().navigate("portfolio://projects/ek-pehal");
 
   // Private visit must NOT appear in history
   assert.equal(useSafariStore.getState().history.length, historyBefore);
   assert.ok(
     !useSafariStore
       .getState()
-      .history.some((h) => h.url === "portfolio://projects/swairaj")
+      .history.some((h) => h.url === "portfolio://projects/ek-pehal")
   );
 
   // Persisted session must NOT contain private tabs

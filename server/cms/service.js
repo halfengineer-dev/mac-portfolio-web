@@ -49,8 +49,8 @@ export async function updateProfile(db, body, user, context = {}) {
     location: sanitizePlainText(body.location ?? prev.location, 120),
     country: sanitizePlainText(body.country ?? prev.country, 80),
     timezone: sanitizePlainText(body.timezone ?? prev.timezone, 80) || "Asia/Kolkata",
-    profileImage: sanitizeOptionalUrl(body.profileImage ?? prev.profileImage) || "/images/adrian.jpg",
-    profileAvatar: sanitizeOptionalUrl(body.profileAvatar ?? prev.profileAvatar) || "/images/adrian.jpg",
+    profileImage: sanitizeOptionalUrl(body.profileImage ?? prev.profileImage) || "/images/profile.png",
+    profileAvatar: sanitizeOptionalUrl(body.profileAvatar ?? prev.profileAvatar) || "/images/profile.png",
     availabilityStatus: ["available", "busy", "open", "unavailable"].includes(body.availabilityStatus)
       ? body.availabilityStatus
       : prev.availabilityStatus || "available",

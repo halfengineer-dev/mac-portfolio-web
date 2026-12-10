@@ -99,6 +99,14 @@ export function useKeyboardShortcuts() {
         }
       }
 
+      // Let Finder handle its own window shortcuts when focused
+      if (state.focusedWindowId === "finder" || state.focusedWindowId?.startsWith("finder-win-")) {
+        const finderKeys = ["1", "2", "3", "4", "n", "t", "w", "f", "g", "i", "c", "x", "v", "d", "a", "o", "/", "p", "[", "]"];
+        if (finderKeys.includes(key) || e.key === "." || e.key === "Backspace" || e.key === "Delete") {
+          return;
+        }
+      }
+
       if (key === "," && !e.shiftKey) {
         e.preventDefault();
         state.openWindow("systemSettings", null, { settingsTab: "general" });

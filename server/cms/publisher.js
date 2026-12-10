@@ -153,13 +153,14 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       folderId: d.folder_id,
       name: isActiveResumeDoc ? activeResume.displayName : d.name,
       icon:
-        d.file_type === "pdf"
+        d.metadata_json?.icon ||
+        (d.file_type === "pdf"
           ? "/images/pdf.png"
           : d.file_type === "img"
           ? "/images/image.png"
           : d.file_type === "url"
           ? "/images/safari.png"
-          : "/images/txt.png",
+          : "/images/txt.png"),
       kind: "file",
       fileType: d.file_type,
       subtitle: d.subtitle || undefined,

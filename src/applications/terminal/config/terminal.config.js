@@ -224,12 +224,21 @@ export const DEFAULT_TERMINAL_SETTINGS = {
 };
 
 export const APPROVED_EXTERNAL_URLS = [
-  "https://github.com/souravdubey",
+  "https://github.com/Souravgne",
   "https://github.com",
-  "https://souravdubey.dev",
-  "https://www.linkedin.com/in/souravdubey",
+  "https://sourav.frpc.tech",
+  "https://faceonn.com",
+  "https://www.linkedin.com/in/sourav-dubey00/",
   "https://linkedin.com",
-  "https://x.com/souravdubey",
+  "https://leetcode.com/u/Half-Engineer/",
+  "https://leetcode.com",
+  "https://www.naukri.com",
+  "https://myastalife.com",
+  "https://www.nature4ever.com",
+  "https://timetradex.com",
+  "https://dev-build.nooriyat.org",
+  "https://peoplehelppeople.live",
+  "https://apps.apple.com",
 ];
 
 export function isApprovedUrl(url) {

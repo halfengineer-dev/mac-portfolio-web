@@ -47,6 +47,8 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
   // Check if portfolio content has already been seeded
   const profileRow = await queryOne(db, "SELECT key FROM cms_kv WHERE key = 'personal_profile'");
   if (profileRow) {
+    await ensureThreeProjectsPortfolio(db, compilePayloadFn, now);
+    await ensureDockLayoutSynced(db, compilePayloadFn, now);
     return;
   }
 
@@ -65,28 +67,28 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         firstName: nameParts[0] || "Sourav",
         lastName: nameParts.slice(1).join(" ") || "Dubey",
         professionalTitle: OWNER_PROFILE.role,
-        shortHeadline: "Full Stack, Mobile & Blockchain Engineer",
+        shortHeadline: "Software Engineer · Full Stack & React Native",
         tagline: "Building fast, cohesive, and deeply intentional products.",
         description:
-          "Full Stack Developer, App Developer, and Blockchain Enthusiast based in Ludhiana, India.",
+          "Software Engineer at Nature Forever Sciences Pvt. Ltd. based in Ludhiana, Punjab, India.",
         shortIntroduction: aboutTxt?.description?.[0] || "",
         fullBiography: (aboutTxt?.description || []).join("\n\n"),
         location: OWNER_PROFILE.location,
         country: "India",
         timezone: OWNER_PROFILE.timezone,
-        profileImage: "/images/adrian.jpg",
-        profileAvatar: "/images/adrian.jpg",
+        profileImage: "/images/profile.png",
+        profileAvatar: "/images/profile.png",
         availabilityStatus: "available",
         currentProfessionalStatus: OWNER_PROFILE.availability,
         email: OWNER_PROFILE.email,
-        phone: "",
+        phone: OWNER_PROFILE.phone,
         website: OWNER_PROFILE.website,
         preferredContactMethod: "Email",
         showEmailPublic: true,
-        showPhonePublic: false,
+        showPhonePublic: true,
         hero: {
           mainNameText: "SOURAV DUBEY",
-          subtitle: "FULL STACK · MOBILE · BLOCKCHAIN",
+          subtitle: "SOFTWARE ENGINEER · FULL STACK · REACT NATIVE",
           professionLabels: [...OWNER_PROFILE.roles],
           welcomeMessage: "Welcome to my macOS Tahoe Portfolio",
           supportingDescription:
@@ -116,18 +118,19 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         shortIntroduction: aboutTxt?.description?.[0] || "",
         detailedBiography: (aboutTxt?.description || []).join("\n\n"),
         careerJourney:
-          "Started with freelance React and React Native MVPs in 2022, expanded into Solidity smart contracts and dApps in 2023, and architected cross-platform mobility ecosystems like Jikeleza.",
-        educationSummary: "B.Tech in Computer Science & Engineering · Punjab Technical University",
+          "Graduated with a B.Tech in CSE from Guru Nanak Dev Engineering College (CGPA 8.07), worked as a Web Developer at ToXsl Technologies, and now builds production web, mobile, and Web3 apps as a Software Engineer at Nature Forever Sciences Pvt. Ltd.",
+        educationSummary: "B.Tech in Computer Science and Engineering · Guru Nanak Dev Engineering College (CGPA: 8.07)",
         professionalInterests: [
           "Full Stack Systems",
           "React Native Architecture",
-          "EVM Smart Contracts",
-          "Design Systems",
+          "Bun.js & Elysia.js",
+          "EVM & Blockchain Wallets",
         ],
-        personalInterests: ["UI Micro-interactions", "Developer Tooling", "Ambient Electronic Music"],
+        personalInterests: ["Competitive Programming", "UI Micro-interactions", "Developer Tooling"],
         achievements: [
-          "Built Jikeleza cross-platform mobility platform",
-          "Designed interactive macOS Tahoe Portfolio OS",
+          "Global Rank 805 / 29,608 in LeetCode Bi-Weekly Contest 112",
+          "Contest rating of 1657 (Max) & 800+ LeetCode questions solved",
+          "Specialist at Code Studio (Code360)",
         ],
         certifications: ["Blockchain & Smart Contract Specialization"],
         languages: ["English", "Hindi", "Punjabi"],
@@ -149,7 +152,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
           ].filter(Boolean),
           bullets: [],
           links: [],
-          imageUrl: "/images/adrian.jpg",
+          imageUrl: "/images/profile.png",
         },
       },
       {
@@ -216,7 +219,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       const parts = String(edu.period || "").split(/[–-]/).map((s) => s.trim());
       await client.query(
         `INSERT INTO educations (id, institution, degree, field_of_study, start_year, end_year, grade, description, logo_url, display_order, visible, status, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, '', $7, NULL, $8, TRUE, 'published', $9)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, TRUE, 'published', $10)`,
         [
           edu.id,
           edu.institution,
@@ -224,6 +227,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
           edu.focus || "",
           parts[0] || "2020",
           parts[1] || parts[0] || "2024",
+          edu.grade || "",
           edu.location || "",
           idx,
           now,
@@ -270,9 +274,9 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         category: "Mobile Apps",
         projectStatus: "Shipped",
         logoUrl: "/images/apps/jikeleza/app-icon.png",
-        thumbnailUrl: "/images/project-3.png",
-        coverImageUrl: "/images/project-3.png",
-        gallery: ["/images/project-3.png", "/images/gal1.png"],
+        thumbnailUrl: "/images/jikeleza%20cover%20.png",
+        coverImageUrl: "/images/jikeleza%20cover%20.png",
+        gallery: ["/images/jikeleza%20cover%20.png", "/images/apps/jikeleza/onboarding1.webp"],
         technologies: ["React Native", "Expo", "TypeScript", "Node.js", "PostgreSQL"],
         frameworks: ["React Native", "Expo"],
         languages: ["TypeScript", "SQL"],
@@ -294,215 +298,78 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         challenges: "Maintaining 60 FPS map interactions during unreliable mobile connectivity.",
         contribution: "Built end-to-end by Sourav Dubey — from mobile UI architecture to backend deployment.",
         technicalHighlights: ["60 FPS gesture transitions", "Offline mutation queue", "Driver/Passenger dual-mode preview"],
-        screenshots: ["/images/project-3.png", "/images/gal1.png"],
-      },
-      {
-        id: "chainvault",
-        slug: "chainvault",
-        name: "ChainVault DeFi",
-        shortDescription: "Decentralized multi-sig vault & token analytics dApp with EVM smart contracts.",
-        detailedDescription:
-          "ChainVault is a non-custodial treasury & smart contract interaction interface built on EVM-compatible networks. Features Solidity multi-signature approval workflows, gas estimation previews, and real-time on-chain event indexing.",
-        category: "Blockchain",
-        projectStatus: "Shipped",
-        logoUrl: "/images/project-2.png",
-        thumbnailUrl: "/images/project-2.png",
-        coverImageUrl: "/images/project-2.png",
-        gallery: ["/images/project-2.png", "/images/gal2.png"],
-        technologies: ["Solidity", "Next.js", "TypeScript", "ethers.js", "Tailwind CSS"],
-        frameworks: ["Next.js", "Tailwind CSS"],
-        languages: ["Solidity", "TypeScript"],
-        databaseInfo: "On-chain EVM + Event Indexer",
-        infrastructure: "Ethereum / EVM Networks",
-        architectureSummary: "Multi-signature Solidity contracts paired with type-safe ethers.js frontend.",
-        liveUrl: null,
-        githubUrl: OWNER_PROFILE.github,
-        featured: true,
-        showInFinder: true,
-        showOnDesktop: false,
-        showInListing: true,
-        showInSafari: true,
-        keyFeatures: [
-          "Solidity multi-sig approval guards and real-time on-chain event indexing.",
-          "Type-safe ethers.js wallet integration and transaction state clarity.",
-        ],
-        challenges: "Gas estimation clarity and non-custodial transaction safety.",
-        contribution: "Smart contract architecture and Next.js Web3 interface.",
-        technicalHighlights: ["Multi-sig approval workflows", "Real-time event indexing"],
-        screenshots: ["/images/project-2.png", "/images/gal2.png"],
-      },
-      {
-        id: "ai-resume-analyzer",
-        slug: "ai-resume-analyzer",
-        name: "AI Resume Analyzer",
-        shortDescription: "AI-powered ATS keyword analysis and resume impact scorer built with Next.js.",
-        detailedDescription:
-          "AI Resume Analyzer helps developers optimize resumes with instant structured feedback on ATS keywords and readability. Built with Next.js, TypeScript, and Tailwind CSS for fast server-side rendering and clean diagnostic reporting.",
-        category: "Personal Projects",
-        projectStatus: "Shipped",
-        logoUrl: "/images/project-1.png",
-        thumbnailUrl: "/images/project-1.png",
-        coverImageUrl: "/images/project-1.png",
-        gallery: ["/images/project-1.png", "/images/gal3.png"],
-        technologies: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Node.js"],
-        frameworks: ["Next.js", "React", "Tailwind CSS"],
-        languages: ["TypeScript"],
-        databaseInfo: "Stateless Analysis Pipeline",
-        infrastructure: "Next.js SSR",
-        architectureSummary: "Structured ATS parser and keyword impact scoring pipeline.",
-        liveUrl: null,
-        githubUrl: OWNER_PROFILE.github,
-        docsUrl: "/api/public/resume/file",
-        featured: true,
-        showInFinder: true,
-        showOnDesktop: false,
-        showInListing: true,
-        showInSafari: true,
-        keyFeatures: [
-          "Instant structured feedback on keyword coverage and section clarity.",
-          "Fast server-side rendering and clean diagnostic visual breakdown.",
-        ],
-        challenges: "Accurate parsing across varied PDF resume layouts.",
-        contribution: "Full-stack architecture and scoring UI.",
-        technicalHighlights: ["Structured ATS scoring", "Fast SSR reporting"],
-        screenshots: ["/images/project-1.png", "/images/gal3.png"],
-      },
-      {
-        id: "faceonn",
-        slug: "faceonn",
-        name: "Faceonn",
-        shortDescription: "Social & interactive media experience focused on responsive feeds and low-latency delivery.",
-        detailedDescription:
-          "Mobile-first social and interactive media application focused on responsive feeds, low-latency media delivery, and intuitive onboarding.",
-        category: "Mobile Apps",
-        projectStatus: "Shipped",
-        thumbnailUrl: "/images/gal1.png",
-        coverImageUrl: "/images/gal1.png",
-        gallery: ["/images/gal1.png"],
-        technologies: ["React Native", "TypeScript", "Node.js", "REST APIs"],
-        frameworks: ["React Native"],
-        languages: ["TypeScript"],
-        databaseInfo: "PostgreSQL",
-        infrastructure: "REST APIs",
-        architectureSummary: "Virtualized media feed with modular auth and real-time notifications.",
-        liveUrl: null,
-        githubUrl: OWNER_PROFILE.github,
-        featured: false,
-        showInFinder: false,
-        showOnDesktop: false,
-        showInListing: true,
-        showInSafari: true,
-        keyFeatures: [
-          "Smooth feed virtualization and media preloading on iOS & Android.",
-          "Modular authentication, profile management, and real-time notifications.",
-        ],
-        challenges: "Memory-efficient media preloading on mobile devices.",
-        contribution: "Mobile architecture and feed engineering.",
-        technicalHighlights: ["Virtualized media feeds"],
-        screenshots: ["/images/gal1.png"],
+        screenshots: ["/images/jikeleza%20cover%20.png", "/images/apps/jikeleza/onboarding1.webp"],
       },
       {
         id: "ek-pehal",
         slug: "ek-pehal",
         name: "Ek Pehal",
-        shortDescription: "Community initiative & impact web platform coordinating outreach and volunteer drives.",
+        shortDescription: "Civic social platform ('Voice of Nation') connecting citizens with community feeds, polls, and governance impact.",
         detailedDescription:
-          "Full-stack web platform built to coordinate community outreach, volunteer drives, and transparent program updates.",
-        category: "Full Stack",
-        projectStatus: "Shipped",
-        thumbnailUrl: "/images/gal4.png",
-        coverImageUrl: "/images/gal4.png",
-        gallery: ["/images/gal4.png"],
-        technologies: ["React", "Next.js", "Tailwind CSS", "Node.js"],
-        frameworks: ["Next.js", "React"],
-        languages: ["JavaScript", "TypeScript"],
-        databaseInfo: "PostgreSQL",
-        infrastructure: "Node.js",
-        architectureSummary: "Accessible community outreach portal with fast page transitions.",
-        liveUrl: null,
-        githubUrl: OWNER_PROFILE.github,
-        featured: false,
-        showInFinder: false,
-        showOnDesktop: false,
-        showInListing: true,
-        showInSafari: true,
-        keyFeatures: [
-          "Accessible responsive design across desktop and mobile devices.",
-          "Structured event & initiative catalog with fast page transitions.",
-        ],
-        challenges: "Multi-device accessibility.",
-        contribution: "Full-stack implementation.",
-        technicalHighlights: ["Accessible responsive catalog"],
-        screenshots: ["/images/gal4.png"],
-      },
-      {
-        id: "myastalife",
-        slug: "myastalife",
-        name: "MyAstaLife",
-        shortDescription: "Wellness & lifestyle digital platform with guided journeys and personalized dashboards.",
-        detailedDescription:
-          "Full-stack wellness and lifestyle web application featuring guided user journeys, personalized dashboards, and modular API services.",
-        category: "Full Stack",
-        projectStatus: "Shipped",
-        thumbnailUrl: "/images/blog3.png",
-        coverImageUrl: "/images/blog3.png",
-        gallery: ["/images/blog3.png"],
-        technologies: ["React", "TypeScript", "Node.js", "MongoDB"],
-        frameworks: ["React"],
-        languages: ["TypeScript"],
-        databaseInfo: "MongoDB",
-        infrastructure: "Node.js",
-        architectureSummary: "Role-aware wellness dashboard backed by modular Node.js services.",
-        liveUrl: null,
-        githubUrl: OWNER_PROFILE.github,
-        featured: false,
-        showInFinder: false,
-        showOnDesktop: false,
-        showInListing: true,
-        showInSafari: true,
-        keyFeatures: [
-          "Clean component architecture with role-aware user accounts.",
-          "Responsive dashboard layout optimized for mobile and tablet browsers.",
-        ],
-        challenges: "Personalized journey state.",
-        contribution: "Frontend and API development.",
-        technicalHighlights: ["Role-aware dashboards"],
-        screenshots: ["/images/blog3.png"],
-      },
-      {
-        id: "swairaj",
-        slug: "swairaj",
-        name: "Swairaj",
-        shortDescription: "Civic engagement & digital product experience engineered for discovery and governance.",
-        detailedDescription:
-          "Modern full-stack web & mobile experience engineered for fast discovery, civic engagement, and clean product storytelling.",
-        category: "Full Stack",
+          "Ek Pehal ('Voice of Nation') is a civic social platform built to connect citizens, community voices, and transparent public initiatives. Features community feeds, trending topics, polls, verified editorial updates, notifications, and gamified civic impact profiles.",
+        category: "Mobile Apps",
         projectStatus: "Shipped",
         logoUrl: "/images/apps/swairaj/app-icon.png",
-        thumbnailUrl: "/images/blog1.png",
-        coverImageUrl: "/images/blog1.png",
-        gallery: ["/images/blog1.png"],
-        technologies: ["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL"],
-        frameworks: ["Next.js", "React Native"],
+        thumbnailUrl: "/images/ek%20pehal%20cover.png",
+        coverImageUrl: "/images/ek%20pehal%20cover.png",
+        gallery: ["/images/ek%20pehal%20cover.png", "/images/apps/swairaj/community-banner.webp"],
+        technologies: ["React Native", "TypeScript", "Next.js", "Node.js", "PostgreSQL"],
+        frameworks: ["React Native", "Next.js"],
         languages: ["TypeScript"],
         databaseInfo: "PostgreSQL",
-        infrastructure: "SSR + Mobile Preview",
-        architectureSummary: "Server-rendered web & civic mobile experience tuned for Core Web Vitals.",
+        infrastructure: "REST APIs + Mobile Preview",
+        architectureSummary: "Interactive civic feed, trending topics, polls, and impact leaderboards across mobile and web.",
         liveUrl: null,
         githubUrl: OWNER_PROFILE.github,
         featured: true,
-        showInFinder: false,
+        showInFinder: true,
         showOnDesktop: false,
         showInListing: true,
         showInSafari: true,
         keyFeatures: [
-          "Server-rendered pages tuned for Core Web Vitals and SEO.",
-          "Clean data modeling and responsive catalog browsing.",
+          "Interactive civic feed, trending topics, community polls, and impact leaderboards.",
+          "Role-aware onboarding, push notifications, and real-time search across mobile and web.",
         ],
-        challenges: "SEO & responsive civic data presentation.",
-        contribution: "Full-stack & mobile engineering.",
-        technicalHighlights: ["Core Web Vitals optimization", "Interactive emulator preview"],
-        screenshots: ["/images/blog1.png"],
+        challenges: "Multi-device civic engagement workflows and smooth feed pagination.",
+        contribution: "Full-stack and React Native mobile engineering.",
+        technicalHighlights: ["Interactive civic emulator", "Impact point leaderboards"],
+        screenshots: ["/images/ek%20pehal%20cover.png", "/images/apps/swairaj/community-banner.webp"],
+      },
+      {
+        id: "faceonn",
+        slug: "faceonn",
+        name: "Faceonn",
+        shortDescription: "HD video conferencing & virtual meeting platform at faceonn.com with scheduling, host controls, and live rooms.",
+        detailedDescription:
+          "Faceonn (https://faceonn.com) is a full-stack video conferencing and virtual meeting platform built with React, TypeScript, WebRTC, and Node.js. Includes instant & scheduled meetings, persistent room links, screen sharing, waiting rooms, passcodes, and an enterprise admin control center. Demo credentials: demo@gmail.com / demo@123.",
+        category: "Full Stack",
+        projectStatus: "Shipped",
+        logoUrl: "/images/apps/faceonn/app-icon.png",
+        thumbnailUrl: "/images/faceonn%20cover.png.png",
+        coverImageUrl: "/images/faceonn%20cover.png.png",
+        gallery: ["/images/faceonn%20cover.png.png", "/images/apps/faceonn/preview.jpg"],
+        technologies: ["React", "TypeScript", "WebRTC", "Node.js", "PostgreSQL", "Docker"],
+        frameworks: ["React", "Express"],
+        languages: ["TypeScript", "SQL"],
+        databaseInfo: "PostgreSQL",
+        infrastructure: "WebRTC SFU + Node.js + Docker",
+        architectureSummary: "Multi-party WebRTC rooms with scheduling, host moderation, and enterprise admin telemetry.",
+        liveUrl: "https://faceonn.com",
+        githubUrl: OWNER_PROFILE.github,
+        featured: true,
+        showInFinder: true,
+        showOnDesktop: false,
+        showInListing: true,
+        showInSafari: true,
+        keyFeatures: [
+          "Real-time multi-party HD video/audio rooms, screen sharing, and live chat powered by WebRTC.",
+          "Meeting scheduling, persistent room links, waiting rooms, passcodes, and host session controls.",
+          "Working demo login at faceonn.com — Email: demo@gmail.com | Password: demo@123.",
+        ],
+        challenges: "Low-latency WebRTC room lifecycle and backend-authoritative host controls.",
+        contribution: "Full-stack architecture, UI/UX, scheduling, auth, and admin control center.",
+        technicalHighlights: ["WebRTC SFU rooms", "Enterprise admin dashboard", "Live demo account"],
+        screenshots: ["/images/faceonn%20cover.png.png", "/images/apps/faceonn/preview.jpg"],
       },
     ];
 
@@ -616,7 +483,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       "image/jpeg",
       null,
       null,
-      "/images/adrian.jpg",
+      "/images/profile.png",
       JSON.stringify({ position: "top-10 left-5" }),
       0,
       now,
@@ -650,7 +517,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       "text/plain",
       null,
       null,
-      "/images/adrian.jpg",
+      "/images/profile.png",
       JSON.stringify({ position: "top-60 left-5", syncedWithAbout: true }),
       2,
       now,
@@ -700,10 +567,10 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       const matchedProjectId =
         projFolder.name === "Jikeleza"
           ? "jikeleza"
-          : projFolder.name === "ChainVault DeFi"
-          ? "chainvault"
-          : projFolder.name === "AI Resume Analyzer"
-          ? "ai-resume-analyzer"
+          : projFolder.name === "Ek Pehal"
+          ? "ek-pehal"
+          : projFolder.name === "Faceonn"
+          ? "faceonn"
           : null;
       const folderId = `folder-proj-${matchedProjectId || projFolder.id}`;
       await client.query(
@@ -729,7 +596,12 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
           child.href || null,
           child.internalUrl || null,
           child.imageUrl || null,
-          JSON.stringify({ position: child.position || "" }),
+          JSON.stringify({
+            position: child.position || "",
+            ...(child.fileType === "url" && child.icon && child.icon !== "/images/safari.png"
+              ? { icon: child.icon }
+              : {}),
+          }),
           cIdx,
           now,
         ]);
@@ -956,7 +828,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       {
         welcome: {
           name: "SOURAV DUBEY",
-          subtitle: "FULL STACK · MOBILE · BLOCKCHAIN",
+          subtitle: "SOFTWARE ENGINEER · FULL STACK · REACT NATIVE",
           introText: "Interactive macOS Tahoe Portfolio",
           visible: true,
           animationStyle: "cinematic",
@@ -1042,7 +914,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
         doubleClickWallpaper: "none",
         showStartupAnimation: true,
         startupSound: false,
-        lockScreenMessage: "Portfolio of Sourav Dubey — Full Stack, Mobile & Web3",
+        lockScreenMessage: "Portfolio of Sourav Dubey — Software Engineer, Full Stack & React Native",
       },
       now
     );
@@ -1052,6 +924,223 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
       `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
        VALUES ($1, 'portfolio', 'published', 1, $2::jsonb, 'system-seed', $3)`,
       ["snap-portfolio-pub-1", JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function ensureThreeProjectsPortfolio(db, compilePayloadFn, now) {
+  const legacyRows = await queryOne(
+    db,
+    "SELECT id FROM projects WHERE id IN ('chainvault', 'ai-resume-analyzer', 'myastalife', 'swairaj') LIMIT 1"
+  );
+  const faceonnRow = await queryOne(
+    db,
+    "SELECT cover_image_url FROM projects WHERE id = 'faceonn'"
+  );
+  const needsSync =
+    Boolean(legacyRows) ||
+    faceonnRow?.cover_image_url !== "/images/faceonn%20cover.png.png";
+  if (!needsSync) return;
+
+  await runInTransaction(db, async (client) => {
+    await client.query(
+      "DELETE FROM projects WHERE id IN ('chainvault', 'ai-resume-analyzer', 'myastalife', 'swairaj')"
+    );
+    await client.query(
+      "DELETE FROM finder_documents WHERE folder_id IN ('folder-proj-chainvault', 'folder-proj-ai-resume-analyzer')"
+    );
+    await client.query(
+      "DELETE FROM finder_folders WHERE id IN ('folder-proj-chainvault', 'folder-proj-ai-resume-analyzer')"
+    );
+
+    await client.query(
+      `UPDATE projects SET
+        thumbnail_url = '/images/jikeleza%20cover%20.png',
+        cover_image_url = '/images/jikeleza%20cover%20.png',
+        gallery_json = '["/images/jikeleza%20cover%20.png","/images/apps/jikeleza/onboarding1.webp"]'::jsonb,
+        screenshots_json = '["/images/jikeleza%20cover%20.png","/images/apps/jikeleza/onboarding1.webp"]'::jsonb,
+        display_order = 0,
+        featured = TRUE,
+        show_in_finder = TRUE,
+        updated_at = $1
+      WHERE id = 'jikeleza'`,
+      [now]
+    );
+
+    await client.query(
+      `UPDATE projects SET
+        name = 'Ek Pehal',
+        short_description = 'Civic social platform (''Voice of Nation'') connecting citizens with community feeds, polls, and governance impact.',
+        detailed_description = 'Ek Pehal (''Voice of Nation'') is a civic social platform built to connect citizens, community voices, and transparent public initiatives. Features community feeds, trending topics, polls, verified editorial updates, notifications, and gamified civic impact profiles.',
+        category = 'Mobile Apps',
+        logo_url = '/images/apps/swairaj/app-icon.png',
+        thumbnail_url = '/images/ek%20pehal%20cover.png',
+        cover_image_url = '/images/ek%20pehal%20cover.png',
+        gallery_json = '["/images/ek%20pehal%20cover.png","/images/apps/swairaj/community-banner.webp"]'::jsonb,
+        technologies_json = '["React Native","TypeScript","Next.js","Node.js","PostgreSQL"]'::jsonb,
+        frameworks_json = '["React Native","Next.js"]'::jsonb,
+        languages_json = '["TypeScript"]'::jsonb,
+        screenshots_json = '["/images/ek%20pehal%20cover.png","/images/apps/swairaj/community-banner.webp"]'::jsonb,
+        display_order = 1,
+        featured = TRUE,
+        show_in_finder = TRUE,
+        updated_at = $1
+      WHERE id = 'ek-pehal'`,
+      [now]
+    );
+
+    await client.query(
+      `UPDATE projects SET
+        thumbnail_url = '/images/faceonn%20cover.png.png',
+        cover_image_url = '/images/faceonn%20cover.png.png',
+        gallery_json = '["/images/faceonn%20cover.png.png","/images/apps/faceonn/preview.jpg"]'::jsonb,
+        screenshots_json = '["/images/faceonn%20cover.png.png","/images/apps/faceonn/preview.jpg"]'::jsonb,
+        display_order = 2,
+        featured = TRUE,
+        show_in_finder = TRUE,
+        updated_at = $1
+      WHERE id = 'faceonn'`,
+      [now]
+    );
+
+    // Sync Finder folders & documents for Jikeleza, Ek Pehal, Faceonn
+    for (let pIdx = 0; pIdx < locations.work.children.length; pIdx += 1) {
+      const projFolder = locations.work.children[pIdx];
+      const matchedProjectId =
+        projFolder.name === "Jikeleza"
+          ? "jikeleza"
+          : projFolder.name === "Ek Pehal"
+          ? "ek-pehal"
+          : projFolder.name === "Faceonn"
+          ? "faceonn"
+          : null;
+      if (!matchedProjectId) continue;
+      const folderId = `folder-proj-${matchedProjectId}`;
+      await client.query(
+        `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system, project_id, updated_at)
+         VALUES ($1, $2, 'folder-work', $3, 'work', '/images/folder.png', $4, TRUE, FALSE, $5, $6)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, display_order = EXCLUDED.display_order, visible = TRUE, updated_at = EXCLUDED.updated_at`,
+        [folderId, sanitizeSlug(`project-${projFolder.name}`), projFolder.name, pIdx, matchedProjectId, now]
+      );
+
+      await client.query("DELETE FROM finder_documents WHERE folder_id = $1", [folderId]);
+
+      const children = projFolder.children || [];
+      for (let cIdx = 0; cIdx < children.length; cIdx += 1) {
+        const child = children[cIdx];
+        const textBody = (child.description || []).join("\n\n");
+        await client.query(
+          `INSERT INTO finder_documents (
+            id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
+            mime_type, storage_key, url_href, internal_url, image_url, metadata_json,
+            display_order, visible, status, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, $10, $11, $12, $13::jsonb, $14, TRUE, 'published', $15)`,
+          [
+            `doc-proj-${matchedProjectId}-${cIdx + 1}`,
+            sanitizeSlug(`${projFolder.name}-${child.name}`),
+            folderId,
+            child.name,
+            child.fileType || "txt",
+            child.subtitle || "",
+            textBody,
+            textBody,
+            child.fileType === "txt" ? "text/plain" : child.fileType === "img" ? "image/png" : "text/uri-list",
+            child.href || null,
+            child.internalUrl || null,
+            child.imageUrl || null,
+            JSON.stringify({
+              position: child.position || "",
+              ...(child.fileType === "url" && child.icon && child.icon !== "/images/safari.png"
+                ? { icon: child.icon }
+                : {}),
+            }),
+            cIdx,
+            now,
+          ]
+        );
+      }
+    }
+
+    await setKv(client, "gallery_items", gallery, now);
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function ensureDockLayoutSynced(db, compilePayloadFn, now) {
+  const legacyDock = await queryOne(
+    db,
+    "SELECT app_id FROM dock_applications WHERE app_id IN ('vscode', 'notion', 'youtube') LIMIT 1"
+  );
+  if (!legacyDock) return;
+
+  await runInTransaction(db, async (client) => {
+    await client.query(
+      "DELETE FROM dock_applications WHERE app_id IN ('vscode', 'notion', 'youtube')"
+    );
+
+    const insertDockSql = `INSERT INTO dock_applications (
+      app_id, display_name, icon_url, custom_icon, description, kind,
+      visible_in_dock, visible_on_desktop, default_launch, dock_order,
+      status_label, rounded_squircle, focus_only_on_reclick, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, FALSE, FALSE, $7, $8, $9, $10, $11)
+    ON CONFLICT (app_id) DO UPDATE SET
+      display_name = EXCLUDED.display_name,
+      icon_url = EXCLUDED.icon_url,
+      custom_icon = EXCLUDED.custom_icon,
+      kind = EXCLUDED.kind,
+      visible_in_dock = TRUE,
+      dock_order = EXCLUDED.dock_order,
+      rounded_squircle = EXCLUDED.rounded_squircle,
+      focus_only_on_reclick = EXCLUDED.focus_only_on_reclick,
+      updated_at = EXCLUDED.updated_at`;
+
+    for (let idx = 0; idx < DOCK_PRIMARY_APPS.length; idx += 1) {
+      const app = DOCK_PRIMARY_APPS[idx];
+      await client.query(insertDockSql, [
+        app.id,
+        app.name,
+        app.icon || null,
+        app.customIcon || null,
+        `${app.name} application`,
+        app.kind || "window",
+        idx,
+        "Installed",
+        Boolean(app.roundedSquircle),
+        Boolean(app.focusOnlyOnReclick),
+        now,
+      ]);
+    }
+
+    await client.query(
+      `UPDATE dock_applications SET dock_order = $1, updated_at = $2 WHERE app_id = 'systemSettings'`,
+      [DOCK_PRIMARY_APPS.length, now]
+    );
+    await client.query(
+      `UPDATE dock_applications SET dock_order = $1, updated_at = $2 WHERE app_id = 'trash'`,
+      [DOCK_PRIMARY_APPS.length + 1, now]
+    );
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
     );
   });
 }

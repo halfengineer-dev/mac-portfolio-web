@@ -31,13 +31,13 @@ export function createNetworkCommands() {
       handler: ({ args }) => {
         const headOnly = args.includes("-I") || args.includes("--head");
         const url = args.find((a) => !a.startsWith("-"));
-        if (!url) return { exitCode: 1, lines: [errorLine("curl: try 'curl https://souravdubey.dev'")] };
+        if (!url) return { exitCode: 1, lines: [errorLine("curl: try 'curl https://sourav.frpc.tech'")] };
         if (!isApprovedUrl(url)) {
           return {
             exitCode: 1,
             lines: [
               errorLine(`curl: blocked by portfolio sandbox URL policy: ${url}`),
-              infoLine("Approved targets: souravdubey.dev, github.com/souravdubey, linkedin.com/in/souravdubey, x.com/souravdubey"),
+              infoLine("Approved targets: sourav.frpc.tech, github.com/Souravgne, linkedin.com/in/sourav-dubey00, leetcode.com/u/Half-Engineer"),
             ],
           };
         }
@@ -114,7 +114,7 @@ export function createNetworkCommands() {
           }
         }
         if (!host) return { exitCode: 1, lines: [errorLine("usage: ping [-c count] host")] };
-        const allowedHosts = ["localhost", "127.0.0.1", "macbook.local", "souravdubey.dev", "github.com"];
+        const allowedHosts = ["localhost", "127.0.0.1", "macbook.local", "sourav.frpc.tech", "faceonn.com", "github.com", "leetcode.com"];
         if (!allowedHosts.includes(host.toLowerCase())) {
           return {
             exitCode: 1,
@@ -208,6 +208,7 @@ EXAMPLES
             "system settings": "systemSettings",
             appstore: "appStore",
             "app store": "appStore",
+            faceonn: "faceonn",
           };
           const winId = map[appName];
           if (!winId) {
@@ -228,6 +229,10 @@ EXAMPLES
               exitCode: 1,
               lines: [errorLine(`open: URL blocked by portfolio security policy: ${rawTarget}`)],
             };
+          }
+          if (/^https?:\/\/(?:www\.)?faceonn\.com(?:[/?#]|$)/i.test(rawTarget)) {
+            desktopActions?.openWindow?.("safari", { url: rawTarget, newTab: true });
+            return { exitCode: 0, lines: [successLine(`Opening ${rawTarget} in Safari...`)] };
           }
           if (typeof window !== "undefined") {
             window.open(rawTarget, "_blank", "noopener,noreferrer");
@@ -279,6 +284,10 @@ EXAMPLES
           return { exitCode: 0, lines: [successLine(`Opening ${node.name} in Preview...`)] };
         }
         if (node.meta?.href && isApprovedUrl(node.meta.href)) {
+          if (/^https?:\/\/(?:www\.)?faceonn\.com(?:[/?#]|$)/i.test(node.meta.href)) {
+            desktopActions?.openWindow?.("safari", { url: node.meta.href, newTab: true });
+            return { exitCode: 0, lines: [successLine(`Opening ${node.meta.href} in Safari...`)] };
+          }
           if (typeof window !== "undefined") {
             window.open(node.meta.href, "_blank", "noopener,noreferrer");
           }

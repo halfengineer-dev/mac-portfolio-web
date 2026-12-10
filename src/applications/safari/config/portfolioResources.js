@@ -1,4 +1,4 @@
-import { blogPosts, socials, techStack } from "../../../constants/index.js";
+import { blogPosts, techStack } from "../../../constants/index.js";
 import { EDUCATION_ITEMS, EXPERIENCE_ITEMS, OWNER_PROFILE } from "../../../constants/systemData.js";
 import { getCmsRuntimeData } from "../../../store/cmsRuntimeBridge.js";
 
@@ -35,7 +35,7 @@ export const portfolioResources = {
   profiles: {
     github: {
       id: "github",
-      title: "GitHub — souravdubey",
+      title: "GitHub — Souravgne",
       url: OWNER_PROFILE.github,
       favicon: "/icons/github.svg",
       category: "Social",
@@ -47,20 +47,20 @@ export const portfolioResources = {
       favicon: "/icons/linkedin.svg",
       category: "Social",
     },
+    leetcode: {
+      id: "leetcode",
+      title: "LeetCode — Half-Engineer",
+      url: OWNER_PROFILE.leetcode,
+      favicon: "/icons/leetcode.svg",
+      category: "Coding",
+    },
     portfolio: {
       id: "portfolio",
-      title: "Sourav Dubey — Portfolio",
+      title: "Sourav Dubey — sourav.frpc.tech",
       url: "portfolio://about",
       externalUrl: OWNER_PROFILE.website,
       favicon: "/macbook.png",
       category: "Portfolio",
-    },
-    twitter: {
-      id: "twitter",
-      title: "X / Twitter — souravdubey",
-      url: socials.find((s) => s.id === 3)?.link || "https://x.com/souravdubey",
-      favicon: "/icons/twitter.svg",
-      category: "Social",
     },
   },
 
@@ -107,146 +107,67 @@ export const portfolioResources = {
       category: "Mobile Apps",
       tabGroup: "mobile-apps",
       internalUrl: "portfolio://projects/jikeleza",
-      liveUrl: null, // Configure real deployed URL here when ready (e.g. "https://jikeleza.app")
+      liveUrl: null,
       repoUrl: OWNER_PROFILE.github,
       documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/project-3.png",
-      techStack: ["React Native", "Expo", "TypeScript", "Node.js", "PostgreSQL"],
+      favicon: "/images/apps/jikeleza/app-icon.png",
+      previewImage: "/images/jikeleza%20cover%20.png",
+      techStack: ["React Native", "TypeScript", "Zustand", "Socket.io", "Google Maps APIs"],
       summary:
-        "Cross-platform mobile & web mobility platform with 60 FPS map gestures, live route tracking, and offline-resilient booking queues.",
+        "Dual-interface Rider and Driver ride-hailing mobile app with real-time Socket.io tracking, Google Maps APIs, iKhokha payments, and Reanimated.",
       highlights: [
-        "Real-time GPS route updates and driver/rider state synchronization over WebSockets.",
-        "Offline-first booking & mutation queue for unreliable mobile network conditions.",
-        "Node.js + PostgreSQL backend with role-based trip workflows.",
+        "Dual-interface Rider and Driver apps using React Native, TypeScript, and Zustand.",
+        "Real-time live location syncing and instant driver-rider matching via Socket.io and Google Maps APIs.",
+        "Secure iKhokha payment gateway integration, P2P wallet transfers, and OTP-based ride verification.",
       ],
       aliases: ["jikeleza", "jikeleza.app"],
     },
     {
-      id: "faceonn",
-      title: "Faceonn",
-      subtitle: "Social & Interactive Media Experience",
-      category: "Mobile Apps",
-      tabGroup: "mobile-apps",
-      internalUrl: "portfolio://projects/faceonn",
-      liveUrl: null, // Configure real deployed URL here when ready
-      repoUrl: OWNER_PROFILE.github,
-      documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/gal1.png",
-      techStack: ["React Native", "TypeScript", "Node.js", "REST APIs"],
-      summary:
-        "Mobile-first social and interactive media application focused on responsive feeds, low-latency media delivery, and intuitive onboarding.",
-      highlights: [
-        "Smooth feed virtualization and media preloading on iOS & Android.",
-        "Modular authentication, profile management, and real-time notifications.",
-      ],
-      aliases: ["faceonn"],
-    },
-    {
       id: "ek-pehal",
       title: "Ek Pehal",
-      subtitle: "Community Initiative & Impact Web Platform",
-      category: "Full Stack",
-      tabGroup: "full-stack",
+      subtitle: "Civic Social Platform — Voice of Nation",
+      category: "Mobile Apps",
+      tabGroup: "mobile-apps",
       internalUrl: "portfolio://projects/ek-pehal",
-      liveUrl: null, // Configure real deployed URL here when ready
+      liveUrl: "https://apps.apple.com/in/app/ek-pehal/id6781161002",
       repoUrl: OWNER_PROFILE.github,
       documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/gal4.png",
-      techStack: ["React", "Next.js", "Tailwind CSS", "Node.js"],
+      favicon: "/images/apps/swairaj/app-icon.png",
+      previewImage: "/images/ek%20pehal%20cover.png",
+      techStack: ["React Native", "TypeScript", "Zustand", "TanStack Query", "Firebase Auth"],
       summary:
-        "Full-stack web platform built to coordinate community outreach, volunteer drives, and transparent program updates.",
+        "Civic engagement & governance mobile app built with React Native, TypeScript, Zustand, TanStack Query, Firebase Auth, and FlashList.",
       highlights: [
-        "Accessible responsive design across desktop and mobile devices.",
-        "Structured event & initiative catalog with fast page transitions.",
+        "Dynamic civic feeds and governance tracking aggregating official public records and leader profiles.",
+        "Secure user authentication and anonymous civic reporting workflows via Firebase Auth.",
       ],
-      aliases: ["ek pehal", "ek-pehal", "ekpehal"],
+      aliases: ["ek pehal", "ek-pehal", "ekpehal", "swairaj"],
     },
     {
-      id: "myastalife",
-      title: "MyAstaLife",
-      subtitle: "Wellness & Lifestyle Digital Platform",
+      id: "faceonn",
+      title: "Faceonn",
+      subtitle: "HD Video Conferencing & Collaboration Platform",
       category: "Full Stack",
       tabGroup: "full-stack",
-      internalUrl: "portfolio://projects/myastalife",
-      liveUrl: null, // Configure real deployed URL here when ready
+      internalUrl: "portfolio://projects/faceonn",
+      liveUrl: "https://faceonn.com",
       repoUrl: OWNER_PROFILE.github,
       documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/blog3.png",
-      techStack: ["React", "TypeScript", "Node.js", "MongoDB"],
+      favicon: "/images/apps/faceonn/app-icon.png",
+      previewImage: "/images/faceonn%20cover.png.png",
+      techStack: ["React", "TypeScript", "WebRTC", "Node.js", "PostgreSQL", "Docker"],
+      demoCredentials: {
+        email: "demo@gmail.com",
+        password: "demo@123",
+      },
       summary:
-        "Full-stack wellness and lifestyle web application featuring guided user journeys, personalized dashboards, and modular API services.",
+        "Full-stack video conferencing and virtual meeting platform at faceonn.com featuring HD WebRTC rooms, scheduled meetings, host moderation, screen sharing, and an enterprise admin control center.",
       highlights: [
-        "Clean component architecture with role-aware user accounts.",
-        "Responsive dashboard layout optimized for mobile and tablet browsers.",
+        "Real-time multi-party HD video/audio rooms, screen sharing, and live chat powered by WebRTC.",
+        "Meeting scheduling, persistent room links, waiting rooms, passcodes, and host session controls.",
+        "Full authentication, user directory, billing, and real-time operational telemetry backend.",
       ],
-      aliases: ["myastalife", "my asta life"],
-    },
-    {
-      id: "swairaj",
-      title: "Swairaj",
-      subtitle: "Digital Product & Commerce Experience",
-      category: "Full Stack",
-      tabGroup: "full-stack",
-      internalUrl: "portfolio://projects/swairaj",
-      liveUrl: null, // Configure real deployed URL here when ready
-      repoUrl: OWNER_PROFILE.github,
-      documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/blog1.png",
-      techStack: ["Next.js", "TypeScript", "Tailwind CSS", "PostgreSQL"],
-      summary:
-        "Modern full-stack web experience engineered for fast discovery, clean product storytelling, and seamless checkout/inquiry flows.",
-      highlights: [
-        "Server-rendered pages tuned for Core Web Vitals and SEO.",
-        "Clean data modeling and responsive catalog browsing.",
-      ],
-      aliases: ["swairaj"],
-    },
-    {
-      id: "chainvault",
-      title: "ChainVault DeFi",
-      subtitle: "Decentralized Multi-Sig Vault & Token Analytics dApp",
-      category: "Blockchain",
-      tabGroup: "blockchain",
-      internalUrl: "portfolio://projects/chainvault",
-      liveUrl: null, // Configure real deployed URL here when ready
-      repoUrl: OWNER_PROFILE.github,
-      documentUrl: null,
-      favicon: "/images/safari.png",
-      previewImage: "/images/project-2.png",
-      techStack: ["Solidity", "Next.js", "TypeScript", "ethers.js", "Tailwind CSS"],
-      summary:
-        "Non-custodial treasury & smart contract interaction interface on EVM networks with multi-signature approval workflows and gas previews.",
-      highlights: [
-        "Solidity multi-sig approval guards and real-time on-chain event indexing.",
-        "Type-safe ethers.js wallet integration and transaction state clarity.",
-      ],
-      aliases: ["chainvault", "chainvault defi", "chainvault.eth"],
-    },
-    {
-      id: "ai-resume-analyzer",
-      title: "AI Resume Analyzer",
-      subtitle: "ATS Keyword & Resume Impact Scorer",
-      category: "Personal Projects",
-      tabGroup: "personal",
-      internalUrl: "portfolio://projects/ai-resume-analyzer",
-      liveUrl: null, // Configure real deployed URL here when ready
-      repoUrl: OWNER_PROFILE.github,
-      documentUrl: "/files/resume.pdf",
-      favicon: "/images/safari.png",
-      previewImage: "/images/project-1.png",
-      techStack: ["Next.js", "React", "TypeScript", "Tailwind CSS", "Node.js"],
-      summary:
-        "AI-powered ATS keyword analysis and resume impact diagnostic tool built with Next.js and TypeScript.",
-      highlights: [
-        "Instant structured feedback on keyword coverage and section clarity.",
-        "Fast server-side rendering and clean diagnostic visual breakdown.",
-      ],
-      aliases: ["ai resume analyzer", "resume-analyzer", "resume-analyzer.dev"],
+      aliases: ["faceonn", "faceonn.com", "https://faceonn.com"],
     },
   ],
 
@@ -280,43 +201,56 @@ export function getDynamicPortfolioResources(cmsOverride = null) {
     email: profile?.showEmailPublic === false ? "" : profile?.email || OWNER_PROFILE.email,
     website: profile?.website || OWNER_PROFILE.website,
     availability: profile?.currentProfessionalStatus || OWNER_PROFILE.availability,
-    avatar: profile?.profileAvatar || profile?.profileImage || "/images/adrian.jpg",
+    avatar: profile?.profileAvatar || profile?.profileImage || "/images/profile.png",
   };
 
   const liveExperience =
     cms.experiences?.length > 0
       ? cms.experiences.map((e) => ({
-          ...e,
-          role: e.jobTitle || e.role,
-          period:
-            e.period ||
-            `${e.startDate || ""}${e.isCurrent ? " – Present" : e.endDate ? ` – ${e.endDate}` : ""}`,
-          highlights: e.responsibilities || e.highlights || [],
-        }))
+        ...e,
+        role: e.jobTitle || e.role,
+        period:
+          e.period ||
+          `${e.startDate || ""}${e.isCurrent ? " – Present" : e.endDate ? ` – ${e.endDate}` : ""}`,
+        highlights: e.responsibilities || e.highlights || [],
+      }))
       : EXPERIENCE_ITEMS;
 
   const liveProjects =
     cms.projects?.length > 0
       ? cms.projects
-          .filter((p) => p.visible !== false && p.showInListing !== false)
-          .map((p) => ({
-            id: p.slug || p.id,
+        .filter((p) => p.visible !== false && p.showInListing !== false)
+        .map((p) => {
+          const slugId = p.slug || p.id;
+          const staticFallback = portfolioResources.projects.find(
+            (sp) => sp.id === slugId
+          );
+          return {
+            id: slugId,
             title: p.name || p.title,
-            subtitle: p.category || "Portfolio Project",
+            subtitle: p.category || staticFallback?.subtitle || "Portfolio Project",
             category: p.category || "Full Stack",
             summary: p.shortDescription || p.summary || p.detailedDescription || "",
             techStack: p.technologies || p.techStack || [],
             highlights: p.keyFeatures || p.highlights || [],
-            liveUrl: p.liveUrl || null,
+            liveUrl: p.liveUrl || staticFallback?.liveUrl || null,
             repoUrl: p.githubUrl || p.repoUrl || null,
-            internalUrl: `portfolio://projects/${p.slug || p.id}`,
-            previewImage: p.coverImageUrl || p.thumbnailUrl || p.previewImage || "/images/project-1.png",
-            favicon: p.logoUrl || p.favicon || "/images/folder.png",
+            internalUrl: `portfolio://projects/${slugId}`,
+            previewImage:
+              p.coverImageUrl ||
+              p.thumbnailUrl ||
+              p.previewImage ||
+              staticFallback?.previewImage ||
+              "/images/project-1.png",
+            favicon: p.logoUrl || p.favicon || staticFallback?.favicon || "/images/folder.png",
+            demoCredentials: staticFallback?.demoCredentials || null,
             aliases: [
-              (p.slug || p.id || "").toLowerCase(),
+              (slugId || "").toLowerCase(),
               (p.name || p.title || "").toLowerCase(),
+              ...(staticFallback?.aliases || []),
             ].filter(Boolean),
-          }))
+          };
+        })
       : portfolioResources.projects;
 
   const rawResumeUrl = cms.activeResume?.publicUrl || portfolioResources.resume.url;
@@ -383,11 +317,16 @@ export function resolvePortfolioShortcut(rawInput) {
   }
 
   for (const proj of res.projects) {
-    if (
-      input === proj.internalUrl ||
-      input === proj.id ||
-      proj.aliases.includes(input)
-    ) {
+    if (input === proj.internalUrl) {
+      return {
+        url: proj.internalUrl,
+        title: `${proj.title} — ${res.owner.name}`,
+        favicon: proj.favicon,
+        pageType: "portfolio",
+        resource: proj,
+      };
+    }
+    if (input === proj.id || proj.aliases.includes(input)) {
       const targetUrl = proj.liveUrl || proj.internalUrl;
       return {
         url: targetUrl,
