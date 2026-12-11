@@ -40,6 +40,8 @@ export default function FinderContextMenu({
   const createNewFolder = useFinderStore((s) => s.createNewFolder);
   const openNewFileModal = useFinderStore((s) => s.openNewFileModal);
   const setPreference = useFinderStore((s) => s.setPreference);
+  const lockedUnlocked = useFinderStore((s) => s.lockedFolder.unlocked);
+  const lockLockedFolder = useFinderStore((s) => s.lockLockedFolder);
 
   const menuRef = useRef(null);
   const [subMenuOpen, setSubMenuOpen] = useState(null); // 'tags' | 'move' | 'sort' | 'view'
@@ -93,17 +95,32 @@ export default function FinderContextMenu({
         >
           Open {menu.label}
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            removeFavorite(menu.targetId);
-            onClose();
-          }}
-          className="w-full text-left px-2.5 py-1.5 rounded-[7px] hover:bg-rose-500 hover:text-white"
-        >
-          Remove from Sidebar
-        </button>
+        {menu.targetId === SYSTEM_IDS.LOCKED && lockedUnlocked && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              lockLockedFolder();
+              onClose();
+            }}
+            className="w-full text-left px-2.5 py-1.5 rounded-[7px] hover:bg-amber-500 hover:text-white"
+          >
+            Lock Folder
+          </button>
+        )}
+        {menu.targetId !== SYSTEM_IDS.LOCKED && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              removeFavorite(menu.targetId);
+              onClose();
+            }}
+            className="w-full text-left px-2.5 py-1.5 rounded-[7px] hover:bg-rose-500 hover:text-white"
+          >
+            Remove from Sidebar
+          </button>
+        )}
       </div>
     );
   }

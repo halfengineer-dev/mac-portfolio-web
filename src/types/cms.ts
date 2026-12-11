@@ -221,6 +221,7 @@ export interface FinderFolder {
   displayOrder: number;
   visible: boolean;
   isSystem: boolean;
+  isLocked?: boolean;
   projectId: string | null;
 }
 
@@ -237,10 +238,21 @@ export interface FinderDocument {
   urlHref: string | null;
   internalUrl: string | null;
   imageUrl: string | null;
+  mimeType?: string;
+  fileSize?: number;
+  hasStoredFile?: boolean;
+  previewUrl?: string;
   displayOrder: number;
   visible: boolean;
   status: ContentStatus;
   updatedAt?: string;
+}
+
+export interface LockedFolderConfig {
+  enabled: boolean;
+  hasPassword?: boolean;
+  passwordVersion?: number;
+  hint?: string;
 }
 
 export interface WallpaperScene {
@@ -780,4 +792,5 @@ export interface CmsPortfolioPayload {
   recruiterMode?: RecruiterModeConfig;
   portfolioMoments?: PortfolioMomentsConfig;
   launchpad?: LaunchpadConfig;
+  lockedFolder?: LockedFolderConfig;
 }

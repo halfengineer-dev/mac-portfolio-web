@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Code2, Download, Eye, Lock, Save } from "lucide-react";
+import { Check, Code2, Download, ExternalLink, Eye, Lock, Save } from "lucide-react";
 import { useFinderStore } from "../../applications/finder/store/finderStore.js";
 import { useCmsStore } from "../../store/cmsStore";
 import { useDesktopStore } from "../../store/desktopStore";
@@ -262,6 +262,65 @@ export function ImageFileWindow() {
           <p className="text-[13px] opacity-60 py-10">No image selected.</p>
         )}
       </div>
+    </WindowFrame>
+  );
+}
+
+export function PdfFileWindow() {
+  const data = useDesktopStore((s) => s.windows.pdffile?.data);
+  const pdfUrl = data?.pdfUrl || data?.assetUrl || data?.href || "";
+  const filename = data?.name || "Document.pdf";
+  const downloadUrl = pdfUrl
+    ? `${pdfUrl}${pdfUrl.includes("?") ? "&" : "?"}download=1`
+    : "";
+
+  return (
+    <WindowFrame
+      windowId="pdffile"
+      title={`Preview — ${filename}`}
+      widthClass="w-[min(94vw,780px)]"
+      initialPosition={{ top: 64, left: 155 }}
+    >
+      <div className="px-4 py-2 border-b border-[var(--os-separator)] flex flex-wrap items-center justify-between gap-2 bg-black/[0.02] dark:bg-white/[0.02] shrink-0">
+        <span className="text-[12px] opacity-75 truncate font-medium">
+          {filename}
+          {data?.subtitle ? ` · ${data.subtitle}` : ""}
+        </span>
+        {pdfUrl && (
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 rounded-[7px] bg-black/7 dark:bg-white/12 hover:bg-black/12 text-[11.5px] font-medium flex items-center gap-1"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>Open PDF</span>
+            </a>
+            <a
+              href={downloadUrl}
+              download={filename}
+              className="px-2.5 py-1 rounded-[7px] bg-[#007aff] text-white hover:opacity-95 text-[11.5px] font-medium flex items-center gap-1"
+            >
+              <Download className="w-3 h-3" />
+              <span>Download</span>
+            </a>
+          </div>
+        )}
+      </div>
+
+      {pdfUrl ? (
+        <div className="flex-1 min-h-0 flex flex-col bg-neutral-100 dark:bg-[#1a1d26]">
+          <iframe
+            key={pdfUrl}
+            src={`${pdfUrl}#view=FitH`}
+            title={filename}
+            className="w-full h-[65vh] min-h-[420px] group-data-[maximized=true]/win:h-full flex-1 border-0"
+          />
+        </div>
+      ) : (
+        <div className="p-10 text-center text-[13px] opacity-65">No PDF selected.</div>
+      )}
     </WindowFrame>
   );
 }

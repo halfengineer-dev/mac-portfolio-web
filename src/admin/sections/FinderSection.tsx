@@ -5,24 +5,33 @@ import {
   Bold,
   Code,
   Copy,
+  Download,
+  ExternalLink,
   Eye,
+  EyeOff,
   FileCode,
   FileText,
   Folder,
   FolderPlus,
   Heading2,
+  Image as ImageIcon,
   Italic,
+  KeyRound,
   Link2,
   List,
   Loader2,
+  Lock,
   Plus,
   Rocket,
   Save,
+  ShieldCheck,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { adminApi } from "../../services/cmsClient";
-import type { FinderDocument, FinderFolder } from "../../types/cms";
+import type { FinderDocument, FinderFolder, LockedFolderConfig } from "../../types/cms";
 import { SafeMarkdownView } from "../../utils/safeMarkdown";
+import MediaPickerModal from "../components/MediaPickerModal";
 import {
   AdminCard,
   ConfirmModal,
@@ -34,17 +43,31 @@ import {
   secondaryBtnClass,
 } from "../components/AdminPrimitives";
 
+function formatFileBytes(bytes?: number) {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function FinderSection({
   folders,
   documents,
+  lockedFolder,
   onSaved,
   onToast,
 }: {
   folders: FinderFolder[];
   documents: FinderDocument[];
+  lockedFolder?: LockedFolderConfig;
   onSaved: () => Promise<void>;
   onToast: (type: "success" | "error" | "info", msg: string) => void;
 }) {
+  const lockedFolderObj = useMemo(
+    () => folders.find((f) => f.isLocked || f.locationType === "locked") || null,
+    [folders]
+  );
+
   const [selectedFolderId, setSelectedFolderId] = useState<string>(folders[0]?.id || "");
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -60,14 +83,38 @@ export default function FinderSection({
     draftContent: string;
     urlHref: string;
     imageUrl: string;
+    previewUrl?: string;
+    hasStoredFile?: boolean;
     visible: boolean;
     status: FinderDocument["status"];
   } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [publishUploadsNow, setPublishUploadsNow] = useState(true);
+  const [dragOverUpload, setDragOverUpload] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FinderDocument | null>(null);
+
+  const [lockSettingsOpen, setLockSettingsOpen] = useState(false);
+  const [lockEnabled, setLockEnabled] = useState<boolean>(lockedFolder?.enabled !== false);
+  const [lockHint, setLockHint] = useState<string>(lockedFolder?.hint || "");
+  const [newLockPassword, setNewLockPassword] = useState("");
+  const [showLockPassword, setShowLockPassword] = useState(false);
+  const [savingLockSettings, setSavingLockSettings] = useState(false);
+
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedFolder = useMemo(
+    () => folders.find((f) => f.id === selectedFolderId) || null,
+    [folders, selectedFolderId]
+  );
+  const isSelectedFolderLocked = Boolean(
+    selectedFolder?.isLocked || selectedFolder?.locationType === "locked"
+  );
 
   const folderDocs = useMemo(
     () =>
@@ -88,10 +135,83 @@ export default function FinderSection({
       draftContent: doc.draftContent ?? doc.content ?? "",
       urlHref: doc.urlHref || "",
       imageUrl: doc.imageUrl || "",
+      previewUrl: doc.previewUrl,
+      hasStoredFile: doc.hasStoredFile,
       visible: doc.visible,
       status: doc.status,
     });
     setDirty(false);
+  };
+
+  const handleUploadFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const targetFolderId = selectedFolderId || lockedFolderObj?.id || folders[0]?.id;
+    if (!targetFolderId) {
+      onToast("error", "Select a Finder folder first.");
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+    let uploadedCount = 0;
+    let lastUploaded: FinderDocument | null = null;
+    const filesArr = Array.from(fileList);
+
+    try {
+      for (let i = 0; i < filesArr.length; i += 1) {
+        const file = filesArr[i];
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("folderId", targetFolderId);
+        fd.append("name", file.name);
+        fd.append("visible", "true");
+        fd.append("publishNow", publishUploadsNow ? "true" : "false");
+
+        const res = await adminApi.uploadFinderDocument(fd, (pct) => {
+          const overall = Math.round(((i + pct / 100) / filesArr.length) * 100);
+          setUploadProgress(overall);
+        });
+        uploadedCount += 1;
+        if (res?.document) {
+          lastUploaded = res.document;
+        }
+      }
+      await onSaved();
+      if (lastUploaded) {
+        setSelectedDocId(lastUploaded.id);
+      }
+      onToast(
+        "success",
+        `Uploaded ${uploadedCount} file${uploadedCount > 1 ? "s" : ""} to ${selectedFolder?.name || "Finder"}${
+          publishUploadsNow ? " (live)" : " (draft)"
+        }.`
+      );
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "File upload failed.");
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+      if (uploadInputRef.current) uploadInputRef.current.value = "";
+    }
+  };
+
+  const handleSaveLockSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLockSettings(true);
+    try {
+      await adminApi.updateLockedFolderSettings({
+        enabled: lockEnabled,
+        hint: lockHint,
+        ...(newLockPassword.trim() ? { newPassword: newLockPassword } : {}),
+      });
+      setNewLockPassword("");
+      await onSaved();
+      onToast("success", "Locked Folder security settings updated.");
+    } catch (err) {
+      onToast("error", err instanceof Error ? err.message : "Failed to update Locked Folder settings.");
+    } finally {
+      setSavingLockSettings(false);
+    }
   };
 
   const startNewDoc = (fileType: "txt" | "md" | "json") => {
@@ -223,11 +343,48 @@ export default function FinderSection({
 
   return (
     <div className="space-y-6">
+      <input
+        ref={uploadInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.txt,.md,.json"
+        className="hidden"
+        onChange={(e) => handleUploadFiles(e.target.files)}
+      />
+
       <AdminCard
-        title="Finder File Manager"
-        subtitle="Manage folders and TXT, Markdown, JSON, and link documents with Draft vs. Published control"
+        title="Finder & Locked Folder Manager"
+        subtitle="Manage folders, Locked Folder protected files, PDFs, images, and TXT/Markdown/JSON documents"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {lockedFolderObj && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFolderId(lockedFolderObj.id);
+                  setLockSettingsOpen((v) =>
+                    selectedFolderId === lockedFolderObj.id ? !v : true
+                  );
+                }}
+                className={
+                  isSelectedFolderLocked
+                    ? "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[12px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-pointer"
+                    : secondaryBtnClass
+                }
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-500" />
+                <span>Locked Folder</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => uploadInputRef.current?.click()}
+              className={primaryBtnClass}
+            >
+              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              <span>{uploading ? `Uploading ${uploadProgress}%` : "Upload PDF / Image / Doc"}</span>
+            </button>
             <button
               type="button"
               onClick={() => setNewFolderOpen((v) => !v)}
@@ -240,7 +397,7 @@ export default function FinderSection({
               <Plus className="w-3.5 h-3.5" />
               <span>New .txt</span>
             </button>
-            <button type="button" onClick={() => startNewDoc("md")} className={primaryBtnClass}>
+            <button type="button" onClick={() => startNewDoc("md")} className={secondaryBtnClass}>
               <Plus className="w-3.5 h-3.5" />
               <span>New .md</span>
             </button>
@@ -293,6 +450,7 @@ export default function FinderSection({
             {folders.map((f) => {
               const active = f.id === selectedFolderId;
               const isChild = Boolean(f.parentId);
+              const isLocked = Boolean(f.isLocked || f.locationType === "locked");
               const count = documents.filter((d) => d.folderId === f.id).length;
               return (
                 <button
@@ -308,19 +466,133 @@ export default function FinderSection({
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <Folder className="w-4 h-4 shrink-0" />
+                    {isLocked ? (
+                      <Lock className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-amber-500"}`} />
+                    ) : (
+                      <Folder className="w-4 h-4 shrink-0" />
+                    )}
                     <span className="truncate">{f.name}</span>
                   </span>
-                  <span className={`text-[11px] ${active ? "text-white/80" : "text-[var(--text-tertiary)]"}`}>
-                    {count}
+                  <span className={`text-[11px] flex items-center gap-1.5 ${active ? "text-white/80" : "text-[var(--text-tertiary)]"}`}>
+                    {isLocked && (
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-amber-500/15 text-amber-600 dark:text-amber-300"}`}>
+                        Locked
+                      </span>
+                    )}
+                    <span>{count}</span>
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Files Table */}
-          <div className="lg:col-span-8 rounded-[12px] border border-[var(--os-separator)] overflow-hidden flex flex-col">
+          {/* Files Table & Upload Dropzone */}
+          <div
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                setDragOverUpload(true);
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setDragOverUpload(false);
+              }
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverUpload(false);
+              if (e.dataTransfer?.files?.length) {
+                handleUploadFiles(e.dataTransfer.files);
+              }
+            }}
+            className={`lg:col-span-8 rounded-[12px] border overflow-hidden flex flex-col relative transition-colors ${
+              dragOverUpload
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/5"
+                : "border-[var(--os-separator)]"
+            }`}
+          >
+            {isSelectedFolderLocked && (
+              <div className="px-3.5 py-2.5 border-b border-[var(--os-separator)] bg-amber-500/[0.07] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[12px]">
+                  <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="font-semibold">Password-Protected Locked Folder</span>
+                  <span className="text-[11px] text-[var(--text-secondary)] hidden sm:inline">
+                    · Files uploaded here stay hidden until unlocked with password
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={publishUploadsNow}
+                      onChange={(e) => setPublishUploadsNow(e.target.checked)}
+                      className="rounded accent-[var(--accent-primary)]"
+                    />
+                    <span>Publish immediately</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setLockSettingsOpen((v) => !v)}
+                    className={secondaryBtnClass}
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{lockSettingsOpen ? "Hide Password Settings" : "Password Settings"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSelectedFolderLocked && lockSettingsOpen && (
+              <form
+                onSubmit={handleSaveLockSettings}
+                className="p-3.5 border-b border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.03] space-y-3"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <FieldLabel label="New Folder Password (leave blank to keep current)">
+                    <div className="relative">
+                      <input
+                        type={showLockPassword ? "text" : "password"}
+                        value={newLockPassword}
+                        onChange={(e) => setNewLockPassword(e.target.value)}
+                        placeholder="Enter new password (min 4 chars)..."
+                        className={`${inputClass} pr-9`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLockPassword((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100"
+                        title={showLockPassword ? "Hide" : "Show"}
+                      >
+                        {showLockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </FieldLabel>
+                  <FieldLabel label="Optional Password Hint">
+                    <input
+                      type="text"
+                      value={lockHint}
+                      onChange={(e) => setLockHint(e.target.value)}
+                      placeholder="Optional hint shown on lock prompt..."
+                      className={inputClass}
+                    />
+                  </FieldLabel>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <ToggleSwitch
+                    checked={lockEnabled}
+                    onChange={setLockEnabled}
+                    label="Enable Locked Folder Access"
+                    description="When disabled, visitors cannot unlock this folder"
+                  />
+                  <button type="submit" disabled={savingLockSettings} className={primaryBtnClass}>
+                    {savingLockSettings ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>Save Lock Settings</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
             <div className="px-3.5 py-2 border-b border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.03] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] grid grid-cols-12">
               <span className="col-span-5">Name</span>
               <span className="col-span-2">Type</span>
@@ -329,8 +601,18 @@ export default function FinderSection({
             </div>
             <div className="divide-y divide-[var(--os-separator)] max-h-[340px] overflow-y-auto os-scroll">
               {folderDocs.length === 0 ? (
-                <div className="p-8 text-center text-[12.5px] text-[var(--text-secondary)]">
-                  This folder has no documents yet. Click &ldquo;New .txt&rdquo; or &ldquo;New .md&rdquo; above.
+                <div className="p-8 text-center text-[12.5px] text-[var(--text-secondary)] space-y-2">
+                  <div>
+                    This folder has no documents yet. Upload PDFs, images, or docs, or create a new text/Markdown file.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => uploadInputRef.current?.click()}
+                    className={secondaryBtnClass}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload PDF / Image / Doc</span>
+                  </button>
                 </div>
               ) : (
                 folderDocs.map((doc, idx) => {
@@ -350,13 +632,20 @@ export default function FinderSection({
                       >
                         {doc.fileType === "md" ? (
                           <FileCode className="w-4 h-4 text-sky-500 shrink-0" />
+                        ) : doc.fileType === "img" ? (
+                          <ImageIcon className="w-4 h-4 text-emerald-500 shrink-0" />
+                        ) : doc.fileType === "pdf" ? (
+                          <FileText className="w-4 h-4 text-rose-500 shrink-0" />
+                        ) : doc.fileType === "url" ? (
+                          <Link2 className="w-4 h-4 text-indigo-500 shrink-0" />
                         ) : (
                           <FileText className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
                         )}
                         <span className="truncate">{doc.name}</span>
                       </button>
-                      <span className="col-span-2 uppercase text-[11px] text-[var(--text-secondary)]">
+                      <span className="col-span-2 uppercase text-[11px] text-[var(--text-secondary)] truncate">
                         {doc.fileType}
+                        {doc.fileSize ? ` · ${formatFileBytes(doc.fileSize)}` : ""}
                       </span>
                       <span className="col-span-2">
                         <StatusBadge tone={hasPendingDraft ? "warning" : doc.visible ? "success" : "neutral"}>
@@ -520,18 +809,83 @@ export default function FinderSection({
           )}
 
           {docForm.fileType === "img" && (
-            <div className="mb-4">
-              <FieldLabel label="Image URL">
-                <input
-                  type="text"
-                  value={docForm.imageUrl}
-                  onChange={(e) => {
-                    setDocForm({ ...docForm, imageUrl: e.target.value });
-                    setDirty(true);
-                  }}
-                  className={inputClass}
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[220px]">
+                  <FieldLabel label="Image URL">
+                    <input
+                      type="text"
+                      value={docForm.imageUrl}
+                      onChange={(e) => {
+                        setDocForm({ ...docForm, imageUrl: e.target.value, previewUrl: e.target.value });
+                        setDirty(true);
+                      }}
+                      className={inputClass}
+                    />
+                  </FieldLabel>
+                </div>
+                {!folders.find((f) => f.id === docForm.folderId)?.isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className={secondaryBtnClass}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Pick from Media Library</span>
+                  </button>
+                )}
+              </div>
+              {showPreview && (docForm.previewUrl || docForm.imageUrl) && (
+                <div className="rounded-[12px] border border-[var(--os-separator)] bg-black/[0.03] dark:bg-white/[0.03] p-4 flex items-center justify-center">
+                  <img
+                    src={docForm.previewUrl || docForm.imageUrl}
+                    alt={docForm.name}
+                    className="max-h-[320px] w-auto object-contain rounded-[10px] shadow"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {docForm.fileType === "pdf" && (
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] text-[var(--text-secondary)]">
+                  {docForm.hasStoredFile
+                    ? "Stored securely in CMS storage"
+                    : docForm.urlHref || "PDF Document"}
+                </span>
+                {(docForm.previewUrl || docForm.urlHref) && (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={docForm.previewUrl || docForm.urlHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={secondaryBtnClass}
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open PDF</span>
+                    </a>
+                    <a
+                      href={`${docForm.previewUrl || docForm.urlHref}${
+                        (docForm.previewUrl || docForm.urlHref).includes("?") ? "&" : "?"
+                      }download=1`}
+                      download={docForm.name}
+                      className={secondaryBtnClass}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+              {showPreview && (docForm.previewUrl || docForm.urlHref) && (
+                <iframe
+                  src={`${docForm.previewUrl || docForm.urlHref}#view=FitH`}
+                  title={docForm.name}
+                  className="w-full h-[380px] rounded-[12px] border border-[var(--os-separator)] bg-white"
                 />
-              </FieldLabel>
+              )}
             </div>
           )}
 
@@ -626,6 +980,17 @@ export default function FinderSection({
         loading={saving}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
+      />
+
+      <MediaPickerModal
+        open={mediaPickerOpen}
+        title="Pick Image for Finder Document"
+        onClose={() => setMediaPickerOpen(false)}
+        onSelect={(publicUrl) => {
+          if (!docForm) return;
+          setDocForm({ ...docForm, imageUrl: publicUrl, previewUrl: publicUrl });
+          setDirty(true);
+        }}
       />
     </div>
   );

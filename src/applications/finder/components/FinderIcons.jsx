@@ -10,8 +10,10 @@ import {
   Lock,
   Sparkles,
   Trash2,
+  Unlock,
 } from "lucide-react";
 import { useResolvedNodeUrl } from "../hooks/useFinderNodeUrl.js";
+import { useFinderStore } from "../store/finderStore.js";
 import { BUILTIN_TAGS, SYSTEM_IDS } from "../types/finderTypes.js";
 
 export function TagDots({ tags = [], customTags = [], size = "sm" }) {
@@ -35,6 +37,7 @@ export function TagDots({ tags = [], customTags = [], size = "sm" }) {
 
 export function FinderItemThumbnail({ node, sizePx = 56, className = "" }) {
   const blobOrAssetUrl = useResolvedNodeUrl(node);
+  const lockedUnlocked = useFinderStore((s) => s.lockedFolder.unlocked);
 
   if (!node) return null;
 
@@ -62,6 +65,7 @@ export function FinderItemThumbnail({ node, sizePx = 56, className = "" }) {
   }
 
   if (node.type === "folder") {
+    const isLockedFolder = Boolean(node.isLocked || node.id === SYSTEM_IDS.LOCKED);
     return (
       <div className={`relative flex items-center justify-center ${className}`} style={{ width: sizePx, height: sizePx }}>
         <img
@@ -71,13 +75,25 @@ export function FinderItemThumbnail({ node, sizePx = 56, className = "" }) {
           style={{ width: sizePx, height: sizePx }}
           className="object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.18)]"
         />
-        {node.isReadOnly && sizePx >= 36 && (
+        {isLockedFolder && sizePx >= 36 ? (
           <span
-            title="Portfolio-managed folder"
-            className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/55 dark:bg-white/20 backdrop-blur-sm text-white flex items-center justify-center"
+            title={lockedUnlocked ? "Locked Folder (Unlocked)" : "Password-Protected Folder"}
+            className={`absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full backdrop-blur-sm text-white flex items-center justify-center shadow ${
+              lockedUnlocked ? "bg-emerald-500/90" : "bg-amber-500/90"
+            }`}
           >
-            <Lock className="w-2.5 h-2.5" />
+            {lockedUnlocked ? <Unlock className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
           </span>
+        ) : (
+          node.isReadOnly &&
+          sizePx >= 36 && (
+            <span
+              title="Portfolio-managed folder"
+              className="absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full bg-black/55 dark:bg-white/20 backdrop-blur-sm text-white flex items-center justify-center"
+            >
+              <Lock className="w-2.5 h-2.5" />
+            </span>
+          )
         )}
       </div>
     );

@@ -24,11 +24,11 @@ export default function WindowFrame({
   const closeWindow = useDesktopStore((s) => s.closeWindow);
   const minimizeWindow = useDesktopStore((s) => s.minimizeWindow);
   const toggleMaximizeWindow = useDesktopStore((s) => s.toggleMaximizeWindow);
-  const terminalExpandTrigger = useDesktopStore((s) =>
-    windowId === "terminal" ? s.terminalExpandTrigger : 0
+  const widgetExpandTrigger = useDesktopStore(
+    (s) => s.widgetExpandTriggers?.[windowId] || 0
   );
-  const setTerminalWidgetHidden = useDesktopStore((s) => s.setTerminalWidgetHidden);
-  const clearTerminalLaunchOrigin = useDesktopStore((s) => s.clearTerminalLaunchOrigin);
+  const setDesktopWidgetHidden = useDesktopStore((s) => s.setDesktopWidgetHidden);
+  const clearWidgetLaunchOrigin = useDesktopStore((s) => s.clearWidgetLaunchOrigin);
 
   const frameRef = useRef(null);
   const contentRef = useRef(null);
@@ -55,24 +55,24 @@ export default function WindowFrame({
     if (!isVisible || !frameRef.current) return undefined;
 
     const launchOrigin =
-      windowId === "terminal" ? useDesktopStore.getState().terminalLaunchOrigin : null;
+      useDesktopStore.getState().widgetLaunchOrigins?.[windowId] || null;
 
     if (prefersReducedMotion()) {
       if (launchOrigin) {
-        setTerminalWidgetHidden(true);
-        clearTerminalLaunchOrigin(launchOrigin.trigger);
+        setDesktopWidgetHidden(windowId, true);
+        clearWidgetLaunchOrigin(windowId, launchOrigin.trigger);
       }
       return undefined;
     }
 
     const ctx = gsap.context(() => {
       if (launchOrigin) {
-        setTerminalWidgetHidden(true);
+        setDesktopWidgetHidden(windowId, true);
         gsap.killTweensOf([frameRef.current, contentRef.current]);
         gsap.set(frameRef.current, {
           clearProps: sizeRef.current
-            ? "borderRadius,opacity,transform"
-            : "width,height,borderRadius,opacity,transform",
+            ? "right,bottom,borderRadius,opacity,transform"
+            : "right,bottom,width,height,borderRadius,opacity,transform",
         });
 
         const targetRect = frameRef.current.getBoundingClientRect();
@@ -83,9 +83,11 @@ export default function WindowFrame({
           {
             left: launchOrigin.left,
             top: launchOrigin.top,
+            right: "auto",
+            bottom: "auto",
             width: launchOrigin.width,
             height: launchOrigin.height,
-            borderRadius: 20,
+            borderRadius: launchOrigin.borderRadius ?? 22,
             opacity: 0.92,
           },
           {
@@ -101,11 +103,11 @@ export default function WindowFrame({
               if (frameRef.current) {
                 gsap.set(frameRef.current, {
                   clearProps: sizeRef.current
-                    ? "borderRadius,opacity,transform"
-                    : "width,height,borderRadius,opacity,transform",
+                    ? "right,bottom,borderRadius,opacity,transform"
+                    : "right,bottom,width,height,borderRadius,opacity,transform",
                 });
               }
-              clearTerminalLaunchOrigin(launchOrigin.trigger);
+              clearWidgetLaunchOrigin(windowId, launchOrigin.trigger);
             },
           }
         );
@@ -143,9 +145,9 @@ export default function WindowFrame({
   }, [
     isVisible,
     windowId,
-    terminalExpandTrigger,
-    setTerminalWidgetHidden,
-    clearTerminalLaunchOrigin,
+    widgetExpandTrigger,
+    setDesktopWidgetHidden,
+    clearWidgetLaunchOrigin,
   ]);
 
   if (!winState?.isOpen || winState?.isMinimized) return null;
@@ -176,12 +178,13 @@ export default function WindowFrame({
       return;
     }
 
-    if (windowId === "terminal" && useDesktopStore.getState().terminalExpandedFromWidget) {
+    if (useDesktopStore.getState().expandedFromWidget?.[windowId]) {
       const widgetRect = document
-        .querySelector('[data-terminal-widget="true"]')
+        .querySelector(`[data-widget-id="${windowId}"]`)
         ?.getBoundingClientRect();
       if (widgetRect && widgetRect.width > 0 && widgetRect.height > 0) {
         const currentRect = frameRef.current.getBoundingClientRect();
+        const targetRadius = windowId === "weather" ? 26 : windowId === "music" ? 22 : 20;
         gsap.killTweensOf([frameRef.current, contentRef.current]);
         frameRef.current.style.pointerEvents = "none";
 
@@ -201,6 +204,8 @@ export default function WindowFrame({
           {
             left: currentRect.left,
             top: currentRect.top,
+            right: "auto",
+            bottom: "auto",
             width: currentRect.width,
             height: currentRect.height,
             borderRadius: isMax ? 0 : 20,
@@ -211,21 +216,21 @@ export default function WindowFrame({
             top: widgetRect.top,
             width: widgetRect.width,
             height: widgetRect.height,
-            borderRadius: 20,
-            duration: 0.28,
+            borderRadius: targetRadius,
+            duration: 0.3,
             ease: "power3.inOut",
           },
           0
         );
-        tl.call(() => setTerminalWidgetHidden(false), [], 0.14);
+        tl.call(() => setDesktopWidgetHidden(windowId, false), [], 0.15);
         tl.to(
           frameRef.current,
           {
             opacity: 0,
-            duration: 0.14,
+            duration: 0.15,
             ease: "power2.out",
           },
-          0.14
+          0.15
         );
         return;
       }

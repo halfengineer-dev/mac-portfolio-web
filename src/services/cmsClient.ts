@@ -149,6 +149,25 @@ export async function submitPublicContact(payload: {
   });
 }
 
+export async function unlockFinderLockedFolder(password: string): Promise<{
+  ok: boolean;
+  unlockToken: string;
+  expiresAt: string;
+  documents: Array<Record<string, unknown>>;
+}> {
+  return apiFetch("/api/public/finder/locked/unlock", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+export async function lockFinderLockedFolder(): Promise<{ ok: boolean }> {
+  return apiFetch("/api/public/finder/locked/lock", {
+    method: "POST",
+    body: "{}",
+  });
+}
+
 export function trackRecruiterEvent(
   eventName: string,
   metadata: { projectSlug?: string; source?: string; momentId?: string; category?: string; trigger?: string } = {}
@@ -348,12 +367,19 @@ export const adminApi = {
     apiFetch(`/api/admin/finder/folders/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) }),
   saveFinderDocument: (payload: Partial<FinderDocument> & { publishNow?: boolean }) =>
     apiFetch("/api/admin/finder/documents", { method: "POST", body: JSON.stringify(payload) }),
+  uploadFinderDocument: (formData: FormData, onProgress?: (pct: number) => void) =>
+    uploadWithProgress<{ document: FinderDocument }>("/api/admin/finder/documents/upload", formData, onProgress),
   duplicateFinderDocument: (id: string) =>
     apiFetch(`/api/admin/finder/documents/${encodeURIComponent(id)}/duplicate`, { method: "POST", body: "{}" }),
   deleteFinderDocument: (id: string) =>
     apiFetch(`/api/admin/finder/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
   reorderFinderDocuments: (orderedIds: string[]) =>
     apiFetch("/api/admin/finder/documents/reorder", { method: "POST", body: JSON.stringify({ orderedIds }) }),
+  updateLockedFolderSettings: (payload: { enabled?: boolean; newPassword?: string; hint?: string }) =>
+    apiFetch<{ lockedFolder: { enabled: boolean; hasPassword: boolean; passwordVersion: number; hint: string } }>(
+      "/api/admin/finder/locked/settings",
+      { method: "PUT", body: JSON.stringify(payload) }
+    ),
 
   uploadWallpaper: (formData: FormData, onProgress?: (pct: number) => void) =>
     uploadWithProgress<{ wallpaper: WallpaperItem; extractedScenes: unknown[] }>(

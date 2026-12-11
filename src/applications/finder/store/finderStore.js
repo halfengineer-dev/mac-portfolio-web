@@ -1,4 +1,9 @@
 import { create } from "zustand";
+import { locations } from "../../../constants/index.js";
+import {
+  lockFinderLockedFolder,
+  unlockFinderLockedFolder,
+} from "../../../services/cmsClient.ts";
 import {
   buildInitialVisitorStarterNodes,
   buildSystemAndCmsNodes,
@@ -21,6 +26,7 @@ import {
   createFolder,
   duplicateNodes,
   emptyTrash,
+  isDescendant,
   isInTrash,
   moveNodesToFolder,
   moveToTrash,
@@ -46,6 +52,17 @@ import {
 let activeStorageBackend = browserFinderStorage;
 let toastSink = null;
 const blobUrlCache = new Map();
+const OFFLINE_LOCKED_SHA256 = "9a9fca6b1e22d1baee4bc6c99bd3423190f96f0e422d2cfad01c6cc8dfb62972";
+
+async function sha256HexClient(text) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return "";
+  const bytes = new TextEncoder().encode(String(text || ""));
+  const buf = await subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export function setFinderStorageBackend(backend) {
   activeStorageBackend = backend || browserFinderStorage;
@@ -188,6 +205,14 @@ export const useFinderStore = create((set, get) => {
     newFileModal: null, // { windowId, parentId }
     dragState: null, // { sourceWindowId, nodeIds }
     recentSearches: readRecentSearches(),
+    lockedFolder: {
+      unlocked: false,
+      unlocking: false,
+      error: null,
+      unlockToken: null,
+      expiresAt: null,
+      documents: null,
+    },
 
     // -------------------------------------------------------------------------
     // Hydration & CMS Sync
@@ -207,7 +232,7 @@ export const useFinderStore = create((set, get) => {
           baseVisitorState = loaded;
         } else {
           baseVisitorState = {
-            version: 1,
+            version: 2,
             seededStarters: true,
             nodes: buildInitialVisitorStarterNodes(),
             trashMeta: {},
@@ -218,11 +243,13 @@ export const useFinderStore = create((set, get) => {
           };
         }
 
-        const merged = mergeSystemAndVisitorState(baseVisitorState, effectiveCms);
+        const merged = mergeSystemAndVisitorState(baseVisitorState, effectiveCms, {
+          unlockedLockedDocs: state.lockedFolder.unlocked ? state.lockedFolder.documents : null,
+        });
         const usageBytes = await activeStorageBackend.getBlobUsageBytes();
 
         set({
-          version: merged.version || 1,
+          version: Math.max(2, merged.version || 2),
           nodes: merged.nodes,
           trashMeta: merged.trashMeta || {},
           favorites: merged.favorites || [...DEFAULT_SIDEBAR_FAVORITES],
@@ -260,13 +287,144 @@ export const useFinderStore = create((set, get) => {
           recents: state.recents,
           visitorOverlays: state.visitorOverlays,
         },
-        cmsData
+        cmsData,
+        {
+          unlockedLockedDocs: state.lockedFolder.unlocked ? state.lockedFolder.documents : null,
+        }
       );
       set({
         lastCmsData: cmsData || null,
         nodes: merged.nodes,
       });
     },
+
+    unlockLockedFolder: async (password) => {
+      const state = get();
+      const pw = String(password || "");
+      if (!pw) {
+        const msg = "Please enter the folder password.";
+        set((s) => ({ lockedFolder: { ...s.lockedFolder, unlocking: false, error: msg } }));
+        return { ok: false, error: msg };
+      }
+
+      set((s) => ({ lockedFolder: { ...s.lockedFolder, unlocking: true, error: null } }));
+
+      let docs;
+      let unlockToken = null;
+      let expiresAt = null;
+
+      try {
+        const res = await unlockFinderLockedFolder(pw);
+        docs = Array.isArray(res.documents) ? res.documents : [];
+        unlockToken = res.unlockToken || null;
+        expiresAt = res.expiresAt || null;
+      } catch (err) {
+        const statusCode = err?.statusCode;
+        const cmsLive = Boolean(state.lastCmsData?.publishedVersion && state.lastCmsData.publishedVersion > 0);
+        const isBackendUnreachable = !statusCode || statusCode === 404 || statusCode >= 500;
+
+        if (!cmsLive && isBackendUnreachable) {
+          const digest = await sha256HexClient(pw);
+          if (digest === OFFLINE_LOCKED_SHA256) {
+            const fallbackDocs = state.lastCmsData?.finder?.locations?.locked?.children || locations.locked?.children || [];
+            docs = fallbackDocs;
+          } else {
+            const msg = "Incorrect password. Please try again.";
+            set((s) => ({ lockedFolder: { ...s.lockedFolder, unlocking: false, error: msg } }));
+            return { ok: false, error: msg };
+          }
+        } else {
+          const msg = err?.message || "Incorrect password. Please try again.";
+          set((s) => ({ lockedFolder: { ...s.lockedFolder, unlocking: false, error: msg } }));
+          return { ok: false, error: msg };
+        }
+      }
+
+      const cur = get();
+      const merged = mergeSystemAndVisitorState(
+        {
+          version: cur.version,
+          nodes: cur.nodes,
+          trashMeta: cur.trashMeta,
+          favorites: cur.favorites,
+          customTags: cur.customTags,
+          recents: cur.recents,
+          visitorOverlays: cur.visitorOverlays,
+        },
+        cur.lastCmsData,
+        { unlockedLockedDocs: docs }
+      );
+
+      set({
+        nodes: merged.nodes,
+        lockedFolder: {
+          unlocked: true,
+          unlocking: false,
+          error: null,
+          unlockToken,
+          expiresAt,
+          documents: docs,
+        },
+      });
+      emitToast("Unlocked", "Locked Folder is now unlocked for this session.");
+      return { ok: true, documents: docs };
+    },
+
+    lockLockedFolder: async () => {
+      try {
+        await lockFinderLockedFolder();
+      } catch {
+        // Ignore network errors on client lock
+      }
+      const cur = get();
+      const merged = mergeSystemAndVisitorState(
+        {
+          version: cur.version,
+          nodes: cur.nodes,
+          trashMeta: cur.trashMeta,
+          favorites: cur.favorites,
+          customTags: cur.customTags,
+          recents: cur.recents,
+          visitorOverlays: cur.visitorOverlays,
+        },
+        cur.lastCmsData,
+        { unlockedLockedDocs: null }
+      );
+
+      const nextWindows = { ...cur.windowsById };
+      for (const [wid, win] of Object.entries(nextWindows)) {
+        if (!win) continue;
+        nextWindows[wid] = {
+          ...win,
+          tabs: win.tabs.map((t) =>
+            t.locationId === SYSTEM_IDS.LOCKED
+              ? { ...t, selectedIds: [], lastSelectedId: null, columnSelectionPath: [] }
+              : t
+          ),
+        };
+      }
+
+      set({
+        nodes: merged.nodes,
+        windowsById: nextWindows,
+        quickLook:
+          cur.quickLook.open && isDescendant(cur.nodes, SYSTEM_IDS.LOCKED, cur.quickLook.nodeId)
+            ? { open: false, windowId: null, nodeId: null, itemIds: [], zoom: 1 }
+            : cur.quickLook,
+        lockedFolder: {
+          unlocked: false,
+          unlocking: false,
+          error: null,
+          unlockToken: null,
+          expiresAt: null,
+          documents: null,
+        },
+      });
+      emitToast("Locked", "Locked Folder has been locked.");
+    },
+
+    clearLockedFolderError: () =>
+      set((s) => ({ lockedFolder: { ...s.lockedFolder, error: null } })),
 
     // -------------------------------------------------------------------------
     // Window & Tab Navigation
@@ -1140,6 +1298,7 @@ export const useFinderStore = create((set, get) => {
     recordRecentOpen: async (nodeId) => {
       const node = get().nodes[nodeId];
       if (!node || node.type === "folder") return;
+      if (isDescendant(get().nodes, SYSTEM_IDS.LOCKED, nodeId)) return;
       const next = [
         { nodeId, openedAt: new Date().toISOString() },
         ...get().recents.filter((r) => r.nodeId !== nodeId),

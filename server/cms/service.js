@@ -7,12 +7,16 @@ import { LAUNCHPAD_ELIGIBLE_APP_IDS } from "../../src/constants/appRegistry.js";
 import { normalizeLaunchpadConfig } from "../../src/applications/launchpad/launchpadConfig.js";
 import { recordAudit, recordVersion } from "./authService.js";
 import { getKv, queryAll, queryOne, runInTransaction, setKv } from "./db.js";
-import { compilePayload, invalidatePublishedCache } from "./publisher.js";
+import { compilePayload, invalidatePublishedCache, mapFinderDocumentForPayload } from "./publisher.js";
 import {
+  hashPassword,
   sanitizeMarkdownText,
   sanitizeOptionalUrl,
   sanitizePlainText,
   sanitizeSlug,
+  signPreviewToken,
+  verifyPassword,
+  verifyPreviewToken,
 } from "./security.js";
 import {
   deleteStoredFileIfExists,
@@ -914,7 +918,15 @@ export async function upsertFinderDocument(db, body, user, context = {}) {
       sanitizePlainText(body.subtitle ?? prev?.subtitle ?? "", 240),
       draftContent,
       publishedContent,
-      fileType === "md" ? "text/markdown" : fileType === "json" ? "application/json" : "text/plain",
+      fileType === "md"
+        ? "text/markdown"
+        : fileType === "json"
+        ? "application/json"
+        : fileType === "pdf"
+        ? prev?.mime_type || "application/pdf"
+        : fileType === "img"
+        ? prev?.mime_type || "image/png"
+        : "text/plain",
       prev?.storage_key || null,
       sanitizeOptionalUrl(body.urlHref ?? prev?.url_href),
       sanitizeOptionalUrl(body.internalUrl ?? prev?.internal_url),
@@ -977,10 +989,20 @@ export async function duplicateFinderDocument(db, docId, user, context = {}) {
   );
 }
 
-export async function deleteFinderDocument(db, docId, user, context = {}) {
+export async function deleteFinderDocument(db, docId, user, context = {}, config = null) {
   const prev = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [docId]);
   if (!prev) throw Object.assign(new Error("Finder document not found."), { statusCode: 404 });
   await db.query("DELETE FROM finder_documents WHERE id = $1", [docId]);
+  if (config?.uploadDir && prev.storage_key) {
+    const stillUsed = await queryOne(
+      db,
+      "SELECT COUNT(*)::int AS cnt FROM finder_documents WHERE storage_key = $1",
+      [prev.storage_key]
+    );
+    if ((stillUsed?.cnt || 0) === 0) {
+      deleteStoredFileIfExists(config.uploadDir, prev.storage_key);
+    }
+  }
   await recordVersion(db, {
     entityType: "finder_document",
     entityId: docId,
@@ -998,6 +1020,226 @@ export async function deleteFinderDocument(db, docId, user, context = {}) {
     ip: context.ip,
     userAgent: context.userAgent,
   });
+}
+
+export async function uploadFinderDocument(
+  db,
+  config,
+  { file, folderId, name, subtitle, visible = true, publishNow = true },
+  user,
+  context = {}
+) {
+  if (!folderId) throw Object.assign(new Error("Target folderId is required."), { statusCode: 400 });
+  const folder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [folderId]);
+  if (!folder) throw Object.assign(new Error("Target Finder folder not found."), { statusCode: 404 });
+
+  const ext = path.extname(file.filename || "").toLowerCase();
+  const isPdf = ext === ".pdf";
+  const isDocText = [".txt", ".md", ".json"].includes(ext);
+  const isImage = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"].includes(ext);
+  if (!isPdf && !isDocText && !isImage) {
+    throw Object.assign(
+      new Error(`Unsupported Finder file type '${ext || "unknown"}'. Allowed: PDF, PNG, JPG, WebP, GIF, AVIF, SVG, TXT, MD, JSON.`),
+      { statusCode: 400 }
+    );
+  }
+
+  const allowedKind = isPdf ? "pdf" : isDocText ? "doc" : "image";
+  const maxBytes = isPdf
+    ? config.limits.finderPdfBytes || config.limits.resumeBytes
+    : isDocText
+    ? config.limits.documentBytes
+    : config.limits.imageBytes;
+
+  const saved = saveUploadedFile({
+    uploadDir: config.uploadDir,
+    category: folder.is_locked ? "locked" : "finder",
+    originalFilename: file.filename,
+    buffer: file.buffer,
+    allowedKind,
+    maxBytes,
+  });
+
+  const id = `doc-${crypto.randomUUID().slice(0, 8)}`;
+  const displayName = sanitizePlainText(name || saved.filename, 140) || saved.filename;
+  const slug = sanitizeSlug(`${displayName}-${id.slice(-4)}`);
+  const fileType = isPdf ? "pdf" : isImage ? "img" : ext.slice(1);
+  const textContent = isDocText ? sanitizeMarkdownText(file.buffer.toString("utf8"), 200000) : "";
+
+  const lockedFileEndpoint = `/api/public/finder/locked/file/${encodeURIComponent(id)}`;
+  const urlHref = isPdf ? (folder.is_locked ? lockedFileEndpoint : saved.publicUrl) : null;
+  const imageUrl = isImage ? (folder.is_locked ? lockedFileEndpoint : saved.publicUrl) : null;
+
+  const orderRow = await queryOne(
+    db,
+    "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_documents WHERE folder_id = $1",
+    [folderId]
+  );
+  const displayOrder = (orderRow?.mx ?? -1) + 1;
+  const status = publishNow ? "published" : "draft";
+  const publishedContent = publishNow ? textContent : "";
+
+  await db.query(
+    `INSERT INTO finder_documents (
+      id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
+      mime_type, storage_key, url_href, internal_url, image_url, metadata_json,
+      display_order, visible, status, updated_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,$12,$13::jsonb,$14,$15,$16,NOW())`,
+    [
+      id,
+      slug,
+      folderId,
+      displayName,
+      fileType,
+      sanitizePlainText(subtitle || (folder.is_locked ? "Protected Document" : ""), 240),
+      textContent,
+      publishedContent,
+      saved.mimeType,
+      saved.storageKey,
+      urlHref,
+      imageUrl,
+      JSON.stringify({
+        fileSize: saved.fileSize,
+        sha256: saved.sha256,
+        width: saved.width,
+        height: saved.height,
+        isLockedAsset: Boolean(folder.is_locked),
+      }),
+      displayOrder,
+      visible !== false,
+      status,
+    ]
+  );
+
+  const created = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [id]);
+  await recordVersion(db, {
+    entityType: "finder_document",
+    entityId: id,
+    operation: publishNow ? "publish" : "create",
+    summary: `Uploaded "${displayName}" to ${folder.name}`,
+    previous: null,
+    next: created,
+    user,
+  });
+  await recordAudit(db, {
+    user,
+    action: "finder.doc_upload",
+    resourceType: "finder_document",
+    resourceId: id,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { folderId, folderName: folder.name, filename: displayName, fileType, fileSize: saved.fileSize },
+  });
+
+  if (publishNow) {
+    invalidatePublishedCache(db);
+  }
+  return created;
+}
+
+export async function unlockLockedFolder(db, password) {
+  const cfg = await getKv(db, "locked_folder_config", null);
+  if (!cfg || cfg.enabled === false) {
+    throw Object.assign(new Error("Locked Folder is currently disabled."), { statusCode: 403 });
+  }
+  if (!cfg.passwordHash || !verifyPassword(String(password || ""), cfg.passwordHash)) {
+    return { ok: false };
+  }
+
+  const secretKv = await getKv(db, "preview_secret", null);
+  const secret = secretKv?.secret || "fallback-locked-secret";
+  const ttlMs = 30 * 60 * 1000;
+  const expiresAt = Date.now() + ttlMs;
+  const unlockToken = signPreviewToken(secret, {
+    scope: "locked_folder",
+    ver: cfg.passwordVersion || 1,
+    exp: expiresAt,
+  });
+
+  const lockedFolders = await queryAll(
+    db,
+    "SELECT * FROM finder_folders WHERE is_locked = TRUE AND visible = TRUE ORDER BY display_order ASC"
+  );
+  const folderIds = lockedFolders.map((f) => f.id);
+  const docs =
+    folderIds.length > 0
+      ? await queryAll(
+          db,
+          "SELECT * FROM finder_documents WHERE folder_id = ANY($1::text[]) AND visible = TRUE AND status = 'published' ORDER BY display_order ASC",
+          [folderIds]
+        )
+      : [];
+
+  return {
+    ok: true,
+    unlockToken,
+    expiresAt: new Date(expiresAt).toISOString(),
+    documents: docs.map((d) =>
+      mapFinderDocumentForPayload(d, { isPublished: true, unlockToken })
+    ),
+  };
+}
+
+export async function verifyLockedFolderToken(db, token) {
+  if (!token) return null;
+  const [secretKv, cfg] = await Promise.all([
+    getKv(db, "preview_secret", null),
+    getKv(db, "locked_folder_config", null),
+  ]);
+  if (!secretKv?.secret || !cfg || cfg.enabled === false) return null;
+  const parsed = verifyPreviewToken(secretKv.secret, token);
+  if (!parsed || parsed.scope !== "locked_folder") return null;
+  if ((parsed.ver || 1) !== (cfg.passwordVersion || 1)) return null;
+  return parsed;
+}
+
+export async function updateLockedFolderSettings(db, body, user, context = {}) {
+  const prev = (await getKv(db, "locked_folder_config", null)) || {
+    enabled: true,
+    passwordHash: "",
+    passwordVersion: 1,
+    hint: "",
+  };
+
+  let nextHash = prev.passwordHash;
+  let nextVersion = prev.passwordVersion || 1;
+
+  if (body.newPassword !== undefined && String(body.newPassword).length > 0) {
+    const rawPw = String(body.newPassword);
+    if (rawPw.length < 4 || rawPw.length > 128) {
+      throw Object.assign(new Error("Locked folder password must be between 4 and 128 characters."), {
+        statusCode: 400,
+      });
+    }
+    nextHash = hashPassword(rawPw, { minLength: 4 });
+    nextVersion += 1;
+  }
+
+  const next = {
+    enabled: typeof body.enabled === "boolean" ? body.enabled : prev.enabled !== false,
+    passwordHash: nextHash,
+    passwordVersion: nextVersion,
+    hint: sanitizePlainText(body.hint ?? prev.hint ?? "", 160),
+  };
+
+  await setKv(db, "locked_folder_config", next);
+  await recordAudit(db, {
+    user,
+    action: "finder.locked_settings_update",
+    resourceType: "locked_folder_config",
+    resourceId: "singleton",
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { enabled: next.enabled, passwordChanged: nextVersion !== (prev.passwordVersion || 1) },
+  });
+  invalidatePublishedCache(db);
+
+  return {
+    enabled: next.enabled,
+    hasPassword: Boolean(next.passwordHash),
+    passwordVersion: next.passwordVersion,
+    hint: next.hint,
+  };
 }
 
 // ---------------------------------------------------------------------------

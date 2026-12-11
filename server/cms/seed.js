@@ -55,6 +55,7 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
     await ensureResumeProfileSynced(db, compilePayloadFn, now);
     await ensurePortfolioMomentsSeeded(db, compilePayloadFn, now);
     await ensureLaunchpadSynced(db, compilePayloadFn, now);
+    await ensureLockedFolderSeeded(db, config, compilePayloadFn, now, env);
     return;
   }
 
@@ -457,18 +458,19 @@ export async function seedCmsIfNeeded(db, config, compilePayloadFn, env = proces
 
     // Seed Finder Folders & Documents
     const rootFolders = [
-      ["folder-work", "projects", null, "Projects", "work", "/icons/work.svg", 0, true, null],
-      ["folder-about", "about-me", null, "About Me", "about", "/icons/info.svg", 1, true, null],
-      ["folder-resume", "resume", null, "Resume", "resume", "/icons/file.svg", 2, true, null],
-      ["folder-trash", "archive", null, "Archive", "trash", "/icons/trash.svg", 3, true, null],
+      ["folder-work", "projects", null, "Projects", "work", "/icons/work.svg", 0, true, false, null],
+      ["folder-about", "about-me", null, "About Me", "about", "/icons/info.svg", 1, true, false, null],
+      ["folder-resume", "resume", null, "Resume", "resume", "/icons/file.svg", 2, true, false, null],
+      ["folder-trash", "archive", null, "Archive", "trash", "/icons/trash.svg", 3, true, false, null],
     ];
     for (const f of rootFolders) {
       await client.query(
-        `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system, project_id, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, $9, $10)`,
+        `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system, is_locked, project_id, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, $9, $10, $11)`,
         [...f, now]
       );
     }
+    await seedLockedFolderIntoClient(client, config, now, env);
 
     const insertDocSql = `INSERT INTO finder_documents (
       id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
@@ -1447,6 +1449,105 @@ async function ensureLaunchpadSynced(db, compilePayloadFn, now) {
     if (!againCfg) {
       await setKv(client, "launchpad_config", buildDefaultLaunchpadConfig(), now);
     }
+
+    const prevSnap = await queryOne(
+      client,
+      `SELECT version FROM cms_snapshots WHERE scope = 'portfolio' AND state = 'published' ORDER BY version DESC LIMIT 1`
+    );
+    const nextVersion = (prevSnap?.version || 0) + 1;
+    const payload = await compilePayloadFn(client, { mode: "published" });
+    await client.query(
+      `INSERT INTO cms_snapshots (id, scope, state, version, payload_json, published_by, created_at)
+       VALUES ($1, 'portfolio', 'published', $2, $3::jsonb, 'system-sync', $4)`,
+      [`snap-portfolio-pub-${nextVersion}`, nextVersion, JSON.stringify(payload), now]
+    );
+  });
+}
+
+async function seedLockedFolderIntoClient(client, config, now, env = process.env) {
+  const existingFolder = await queryOne(
+    client,
+    "SELECT id FROM finder_folders WHERE id = 'folder-locked'"
+  );
+  if (!existingFolder) {
+    await client.query(
+      `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system, is_locked, project_id, updated_at)
+       VALUES ('folder-locked', 'locked-folder', NULL, 'Locked Folder', 'locked', '/images/folder.png', 4, TRUE, TRUE, TRUE, NULL, $1)
+       ON CONFLICT (id) DO NOTHING`,
+      [now]
+    );
+  } else {
+    await client.query(
+      "UPDATE finder_folders SET is_locked = TRUE WHERE id = 'folder-locked' AND is_locked = FALSE"
+    );
+  }
+
+  const existingLockCfg = await queryOne(
+    client,
+    "SELECT key FROM cms_kv WHERE key = 'locked_folder_config'"
+  );
+  if (!existingLockCfg) {
+    const initialPassword = String(env.LOCKED_FOLDER_PASSWORD || "2Quick4u!");
+    await setKv(
+      client,
+      "locked_folder_config",
+      {
+        enabled: true,
+        passwordHash: hashPassword(initialPassword, { minLength: 4 }),
+        passwordVersion: 1,
+        hint: "",
+      },
+      now
+    );
+  }
+
+  // Seed initial documents.pdf only when folder-locked was newly created
+  if (!existingFolder) {
+    const rootPdf = path.join(config.projectRoot, "documents.pdf");
+    const publicPdf = path.join(config.projectRoot, "public", "files", "documents.pdf");
+    const sourcePdf = fs.existsSync(rootPdf) ? rootPdf : fs.existsSync(publicPdf) ? publicPdf : null;
+    if (sourcePdf) {
+      const buf = fs.readFileSync(sourcePdf);
+      const storageKey = "locked/initial-documents.pdf";
+      const destPath = path.join(config.uploadDir, storageKey);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, buf);
+      const hash = sha256Hex(buf);
+      await client.query(
+        `INSERT INTO finder_documents (
+          id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
+          mime_type, storage_key, url_href, internal_url, image_url, metadata_json,
+          display_order, visible, status, updated_at
+        ) VALUES ($1, $2, 'folder-locked', $3, 'pdf', $4, '', '', 'application/pdf', $5, $6, NULL, NULL, $7::jsonb, 0, TRUE, 'published', $8)
+        ON CONFLICT (id) DO NOTHING`,
+        [
+          "doc-locked-documents-pdf",
+          "documents-pdf",
+          "documents.pdf",
+          "Protected Document",
+          storageKey,
+          "/api/public/finder/locked/file/doc-locked-documents-pdf",
+          JSON.stringify({ fileSize: buf.length, sha256: hash, isLockedAsset: true }),
+          now,
+        ]
+      );
+    }
+  }
+}
+
+async function ensureLockedFolderSeeded(db, config, compilePayloadFn, now, env = process.env) {
+  const existingFolder = await queryOne(
+    db,
+    "SELECT id, is_locked FROM finder_folders WHERE id = 'folder-locked'"
+  );
+  const existingCfg = await queryOne(
+    db,
+    "SELECT key FROM cms_kv WHERE key = 'locked_folder_config'"
+  );
+  if (existingFolder && existingFolder.is_locked && existingCfg) return;
+
+  await runInTransaction(db, async (client) => {
+    await seedLockedFolderIntoClient(client, config, now, env);
 
     const prevSnap = await queryOne(
       client,

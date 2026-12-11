@@ -31,6 +31,18 @@ import { line, span } from "../../applications/terminal/engine/OutputFormatter";
 import { ShellEngine } from "../../applications/terminal/engine/ShellEngine";
 import { VirtualFileSystem } from "../../applications/terminal/engine/VirtualFileSystem";
 
+function measureWidgetLaunchOrigin(el, borderRadius = 20) {
+  const rect = el?.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    borderRadius,
+  };
+}
+
 function WidgetRemoveButton({ label, onRemove }) {
   return (
     <button
@@ -269,6 +281,19 @@ export function DesktopWeatherWidget({ onContextMenu, onDragStart, wasRecentlyDr
   const temperatureUnit = useDesktopStore((s) => s.temperatureUnit);
   const openWindow = useDesktopStore((s) => s.openWindow);
   const removeDesktopWidget = useDesktopStore((s) => s.removeDesktopWidget);
+  const weatherWidgetHidden = useDesktopStore((s) =>
+    Boolean(s.hiddenDesktopWidgets?.weather)
+  );
+  const widgetRef = useRef(null);
+
+  const preloadWeatherWindow = useCallback(() => {
+    import("../../applications/weather/components/WeatherWindow");
+  }, []);
+
+  const expandToWeatherWindow = useCallback(() => {
+    const launchOrigin = measureWidgetLaunchOrigin(widgetRef.current, 26);
+    openWindow("weather", null, launchOrigin ? { launchOrigin } : {});
+  }, [openWindow]);
 
   const selectedLocationId = useWeatherStore((s) => s.selectedLocationId);
   const currentLocation = useWeatherStore((s) => s.currentLocation);
@@ -312,13 +337,21 @@ export function DesktopWeatherWidget({ onContextMenu, onDragStart, wasRecentlyDr
 
   return (
     <div
+      ref={widgetRef}
       data-desktop-icon
+      data-widget-id="weather"
+      aria-hidden={weatherWidgetHidden || undefined}
       onContextMenu={onContextMenu}
+      onPointerEnter={preloadWeatherWindow}
       onPointerDown={(e) => {
         e.stopPropagation();
         onDragStart?.(e);
       }}
-      className="relative group shrink-0 cursor-grab active:cursor-grabbing"
+      className={`relative group shrink-0 cursor-grab active:cursor-grabbing ${
+        weatherWidgetHidden
+          ? "opacity-0 pointer-events-none"
+          : "opacity-100 transition-opacity duration-200 ease-out"
+      }`}
     >
       <WidgetRemoveButton
         label="Remove Weather widget"
@@ -326,10 +359,12 @@ export function DesktopWeatherWidget({ onContextMenu, onDragStart, wasRecentlyDr
       />
       <button
         type="button"
+        onPointerEnter={preloadWeatherWindow}
+        onFocus={preloadWeatherWindow}
         onClick={(e) => {
           e.stopPropagation();
           if (wasRecentlyDragged?.()) return;
-          openWindow("weather");
+          expandToWeatherWindow();
         }}
         title="Drag to move · Click to open Weather app"
         aria-label={`Weather widget for ${activeLocation.name} — click to open Weather`}
@@ -410,7 +445,9 @@ function getWidgetToneClass(tone) {
 
 export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
   const openWindow = useDesktopStore((s) => s.openWindow);
-  const terminalWidgetHidden = useDesktopStore((s) => s.terminalWidgetHidden);
+  const terminalWidgetHidden = useDesktopStore((s) =>
+    Boolean(s.hiddenDesktopWidgets?.terminal)
+  );
   const removeDesktopWidget = useDesktopStore((s) => s.removeDesktopWidget);
   const clearWholeDesktop = useDesktopStore((s) => s.clearWholeDesktop);
   const restoreDefaultDesktop = useDesktopStore((s) => s.restoreDefaultDesktop);
@@ -510,19 +547,10 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
 
   const expandToTerminalWindow = useCallback(
     (opts = {}) => {
-      const rect = widgetRef.current?.getBoundingClientRect();
+      const launchOrigin = measureWidgetLaunchOrigin(widgetRef.current, 20);
       openWindow("terminal", null, {
         ...opts,
-        ...(rect && rect.width > 0 && rect.height > 0
-          ? {
-              launchOrigin: {
-                left: rect.left,
-                top: rect.top,
-                width: rect.width,
-                height: rect.height,
-              },
-            }
-          : {}),
+        ...(launchOrigin ? { launchOrigin } : {}),
       });
     },
     [openWindow]
@@ -645,6 +673,7 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
     <div
       ref={widgetRef}
       data-desktop-icon
+      data-widget-id="terminal"
       data-terminal-widget="true"
       aria-hidden={terminalWidgetHidden || undefined}
       onContextMenu={onContextMenu}
@@ -821,9 +850,23 @@ export function DesktopTerminalWidget({ onContextMenu, onDragStart }) {
 // ---------------------------------------------------------------------------
 // 4. Bottom-Right Translucent Liquid Glass Music Widget
 // ---------------------------------------------------------------------------
-export function DesktopMusicWidget({ onContextMenu, onDragStart }) {
+export function DesktopMusicWidget({ onContextMenu, onDragStart, wasRecentlyDragged }) {
   const openWindow = useDesktopStore((s) => s.openWindow);
   const removeDesktopWidget = useDesktopStore((s) => s.removeDesktopWidget);
+  const musicWidgetHidden = useDesktopStore((s) =>
+    Boolean(s.hiddenDesktopWidgets?.music)
+  );
+  const widgetRef = useRef(null);
+
+  const preloadMusicWindow = useCallback(() => {
+    import("../../applications/music/components/MusicWindow");
+  }, []);
+
+  const expandToMusicWindow = useCallback(() => {
+    if (wasRecentlyDragged?.()) return;
+    const launchOrigin = measureWidgetLaunchOrigin(widgetRef.current, 22);
+    openWindow("music", null, launchOrigin ? { launchOrigin } : {});
+  }, [openWindow, wasRecentlyDragged]);
 
   const {
     currentTrack,
@@ -843,15 +886,28 @@ export function DesktopMusicWidget({ onContextMenu, onDragStart }) {
 
   return (
     <div
+      ref={widgetRef}
       data-desktop-icon
+      data-widget-id="music"
+      aria-hidden={musicWidgetHidden || undefined}
       onContextMenu={onContextMenu}
+      onPointerEnter={preloadMusicWindow}
+      onClick={(e) => {
+        if (e.target.closest("button, [role='slider']")) return;
+        e.stopPropagation();
+        expandToMusicWindow();
+      }}
       onPointerDown={(e) => {
         if (e.target.closest("button, [role='slider']")) return;
         e.stopPropagation();
         onDragStart?.(e);
       }}
       title="Drag to move widget · Click song info to open Music"
-      className="relative group flex flex-col w-[274px] rounded-[22px] p-3.5 border border-white/25 bg-[#1b1622]/58 backdrop-blur-2xl shadow-[0_24px_56px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] text-white cursor-grab active:cursor-grabbing"
+      className={`relative group flex flex-col w-[274px] rounded-[22px] p-3.5 border border-white/25 bg-[#1b1622]/58 backdrop-blur-2xl shadow-[0_24px_56px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] text-white cursor-grab active:cursor-grabbing ${
+        musicWidgetHidden
+          ? "opacity-0 pointer-events-none"
+          : "opacity-100 transition-opacity duration-200 ease-out"
+      }`}
     >
       <WidgetRemoveButton
         label="Remove Music widget"
@@ -861,8 +917,10 @@ export function DesktopMusicWidget({ onContextMenu, onDragStart }) {
       <div className="flex items-center justify-between gap-2.5">
         <button
           type="button"
-          onClick={() => openWindow("music")}
-          className="flex items-center gap-2.5 min-w-0 flex-1 text-left group/open"
+          onPointerEnter={preloadMusicWindow}
+          onFocus={preloadMusicWindow}
+          onClick={expandToMusicWindow}
+          className="flex items-center gap-2.5 min-w-0 flex-1 text-left group/open cursor-pointer"
           aria-label="Open Music app"
         >
           <ArtworkCover
@@ -884,10 +942,12 @@ export function DesktopMusicWidget({ onContextMenu, onDragStart }) {
 
         <button
           type="button"
-          onClick={() => openWindow("music")}
+          onPointerEnter={preloadMusicWindow}
+          onFocus={preloadMusicWindow}
+          onClick={expandToMusicWindow}
           aria-label="Open Music application"
           title="Open Music"
-          className="rounded-[7px] hover:scale-105 transition-transform shrink-0"
+          className="rounded-[7px] hover:scale-105 transition-transform shrink-0 cursor-pointer"
         >
           <MusicAppIcon size="sm" />
         </button>

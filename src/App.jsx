@@ -49,6 +49,11 @@ const ImageFileWindow = lazy(() =>
     default: m.ImageFileWindow,
   }))
 );
+const PdfFileWindow = lazy(() =>
+  import("./components/windows/FilePreviewWindows").then((m) => ({
+    default: m.PdfFileWindow,
+  }))
+);
 const AboutThisMac = lazy(() => import("./components/system/Overlays/AboutThisMac"));
 const SystemSettings = lazy(() => import("./components/system/Overlays/SystemSettings"));
 const AppStoreWindow = lazy(() => import("./components/system/Overlays/AppStoreWindow"));
@@ -223,6 +228,7 @@ export default function App() {
           {windows.photos?.isOpen && <PhotosWindow />}
           {windows.txtfile?.isOpen && <TextFileWindow />}
           {windows.imgfile?.isOpen && <ImageFileWindow />}
+          {windows.pdffile?.isOpen && <PdfFileWindow />}
           {windows.aboutThisMac?.isOpen && <AboutThisMac />}
           {windows.systemSettings?.isOpen && <SystemSettings />}
           {windows.appStore?.isOpen && <AppStoreWindow />}

@@ -25,6 +25,7 @@ import {
 } from "./publisher.js";
 import {
   checkSlidingRateLimit,
+  parseCookies,
   resetRateLimitKey,
   resolveSafeStoragePath,
   sanitizePlainText,
@@ -61,11 +62,14 @@ import {
   updateFinderFolder,
   updateKvConfigSection,
   updateLaunchpadConfig,
+  updateLockedFolderSettings,
   updateMusicTrack,
   updatePortfolioMoments,
   updateProfile,
   updateRecruiterMode,
   updateWallpaperAndScenes,
+  unlockLockedFolder,
+  uploadFinderDocument,
   uploadMediaAsset,
   uploadMusicTrack,
   uploadResumeVersion,
@@ -78,6 +82,7 @@ import {
   upsertSafariLink,
   upsertSkill,
   upsertSocialLink,
+  verifyLockedFolderToken,
   createFinderFolder,
 } from "./service.js";
 import { generateProfessionalProfilePdf } from "./profilePdf.js";
@@ -195,6 +200,11 @@ export function createCmsRequestHandler(options = {}) {
         if (rel === "resumes" || rel.startsWith("resumes/")) {
           res.statusCode = 403;
           res.end("Use /api/public/resume/file for the active published resume.");
+          return;
+        }
+        if (rel === "locked" || rel.startsWith("locked/")) {
+          res.statusCode = 403;
+          res.end("Locked folder files require unlocking.");
           return;
         }
         try {
@@ -339,7 +349,87 @@ export function createCmsRequestHandler(options = {}) {
           return;
         }
 
+        const lockedFileMatch = pathname.match(/^\/api\/public\/finder\/locked\/file\/([^/]+)$/);
+        if (lockedFileMatch) {
+          const docId = lockedFileMatch[1];
+          const cookies = parseCookies(req.headers?.cookie || "");
+          const token = urlObj.searchParams.get("token") || cookies.sd_locked_token || "";
+          const verified = await verifyLockedFolderToken(db, token);
+          const adminAuth = !verified ? await authenticateAdminRequest(db, req, config) : null;
+          if (!verified && !adminAuth) {
+            sendJson(res, 401, { error: "Locked folder password verification required." });
+            return;
+          }
+          const docRow = await queryOne(
+            db,
+            `SELECT d.*, f.is_locked
+             FROM finder_documents d
+             JOIN finder_folders f ON f.id = d.folder_id
+             WHERE d.id = $1 AND f.is_locked = TRUE AND (d.visible = TRUE AND d.status = 'published')
+             LIMIT 1`,
+            [docId]
+          );
+          if (!docRow || !docRow.storage_key) {
+            sendJson(res, 404, { error: "Locked file not found." });
+            return;
+          }
+          const abs = resolveSafeStoragePath(config.uploadDir, docRow.storage_key);
+          if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+            sendJson(res, 404, { error: "Locked file missing from storage." });
+            return;
+          }
+          const download = urlObj.searchParams.get("download") === "1";
+          streamFileResponse(req, res, abs, docRow.mime_type || "application/octet-stream", {
+            cacheControl: "private, no-store",
+            downloadFilename: docRow.name,
+            inline: !download,
+          });
+          return;
+        }
+
         sendJson(res, 404, { error: "Public endpoint not found." });
+        return;
+      }
+
+      if (pathname === "/api/public/finder/locked/unlock" && method === "POST") {
+        const rate = checkSlidingRateLimit(`locked-unlock:${ctx.ip}`, { windowMs: 60_000, maxAttempts: 12 });
+        if (!rate.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: "Too many password attempts. Please wait a minute and try again." },
+            { "Retry-After": String(rate.retryAfterSec) }
+          );
+          return;
+        }
+        const body = await readJsonBody(req, 8 * 1024);
+        const result = await unlockLockedFolder(db, body.password);
+        if (!result.ok) {
+          sendJson(res, 401, { error: "Incorrect password. Please try again." });
+          return;
+        }
+        resetRateLimitKey(`locked-unlock:${ctx.ip}`);
+        const isHttps =
+          req.headers?.["x-forwarded-proto"] === "https" || Boolean(req.socket?.encrypted);
+        const cookieParts = [
+          `sd_locked_token=${encodeURIComponent(result.unlockToken)}`,
+          "Path=/api/public/finder/locked",
+          "HttpOnly",
+          "SameSite=Lax",
+          "Max-Age=1800",
+        ];
+        if (isHttps) cookieParts.push("Secure");
+        res.setHeader("Set-Cookie", cookieParts.join("; "));
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (pathname === "/api/public/finder/locked/lock" && method === "POST") {
+        res.setHeader(
+          "Set-Cookie",
+          "sd_locked_token=; Path=/api/public/finder/locked; HttpOnly; SameSite=Lax; Max-Age=0"
+        );
+        sendJson(res, 200, { ok: true });
         return;
       }
 
@@ -679,10 +769,56 @@ export function createCmsRequestHandler(options = {}) {
           sendJson(res, 200, { ok: true });
           return;
         }
+        if (pathname === "/api/admin/finder/documents/upload" && method === "POST") {
+          const { fields, files } = await readMultipartBody(
+            req,
+            Math.max(config.limits.imageBytes, config.limits.finderPdfBytes || config.limits.resumeBytes) + 256 * 1024
+          );
+          const file = files[0];
+          if (!file) throw Object.assign(new Error("No file uploaded."), { statusCode: 400 });
+          const doc = await uploadFinderDocument(
+            db,
+            config,
+            {
+              file,
+              folderId: fields.folderId,
+              name: fields.name,
+              subtitle: fields.subtitle,
+              visible: fields.visible !== "false",
+              publishNow: fields.publishNow !== "false",
+            },
+            auth.user,
+            ctx
+          );
+          sendJson(res, 201, { document: doc });
+          return;
+        }
         if (pathname === "/api/admin/finder/documents" && method === "POST") {
           const body = await readJsonBody(req, config.limits.jsonBytes);
           const doc = await upsertFinderDocument(db, body, auth.user, ctx);
           sendJson(res, 200, { document: doc });
+          return;
+        }
+        const adminFinderFileMatch = pathname.match(/^\/api\/admin\/finder\/documents\/([^/]+)\/file$/);
+        if (adminFinderFileMatch && (method === "GET" || method === "HEAD")) {
+          const docRow = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [
+            adminFinderFileMatch[1],
+          ]);
+          if (!docRow || !docRow.storage_key) {
+            sendJson(res, 404, { error: "Finder stored file not found." });
+            return;
+          }
+          const abs = resolveSafeStoragePath(config.uploadDir, docRow.storage_key);
+          if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+            sendJson(res, 404, { error: "Finder file missing from storage." });
+            return;
+          }
+          const download = urlObj.searchParams.get("download") === "1";
+          streamFileResponse(req, res, abs, docRow.mime_type || "application/octet-stream", {
+            cacheControl: "no-store",
+            downloadFilename: docRow.name,
+            inline: !download,
+          });
           return;
         }
         const dupDocMatch = pathname.match(/^\/api\/admin\/finder\/documents\/([^/]+)\/duplicate$/);
@@ -693,8 +829,14 @@ export function createCmsRequestHandler(options = {}) {
         }
         if (pathname.startsWith("/api/admin/finder/documents/") && method === "DELETE") {
           const id = pathname.slice("/api/admin/finder/documents/".length);
-          await deleteFinderDocument(db, id, auth.user, ctx);
+          await deleteFinderDocument(db, id, auth.user, ctx, config);
           sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (pathname === "/api/admin/finder/locked/settings" && method === "PUT") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const lockedFolder = await updateLockedFolderSettings(db, body, auth.user, ctx);
+          sendJson(res, 200, { lockedFolder });
           return;
         }
 

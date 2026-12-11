@@ -217,6 +217,27 @@ export function buildSpotlightIndex(store) {
       action: () => store.openWindow("resume"),
     },
     {
+      id: "section-locked-folder",
+      category: "Finder Files",
+      title: "Locked Folder",
+      subtitle: "Password-protected documents, PDFs & images",
+      keywords: "locked folder private documents pdf password vault",
+      icon: "/images/folder.png",
+      meta: "Protected",
+      preview: {
+        heading: "Locked Folder",
+        badge: "Password Protected",
+        description: "Open Locked Folder in Finder and enter the password to view protected files.",
+        tags: ["Finder", "Protected"],
+      },
+      action: () =>
+        store.openWindow("finder", null, {
+          finderLocation: "locked",
+          finderFolderId: null,
+          recentLabel: "Locked Folder",
+        }),
+    },
+    {
       id: "section-contact",
       category: "Contact",
       title: "Contact & Social Profiles",

@@ -198,7 +198,7 @@ export function saveUploadedFile({
     if (ext !== ".pdf") throw badUpload("Only .pdf resume files are allowed.");
   } else if (allowedKind === "image") {
     if (!SUPPORTED_IMAGE_MIME.has(ext) || ext === ".heic" || ext === ".heif") {
-      throw badUpload(`Unsupported image format '${ext}'. Allowed: jpg, png, webp, avif, svg.`);
+      throw badUpload(`Unsupported image format '${ext}'. Allowed: jpg, png, webp, gif, avif, svg.`);
     }
   } else if (allowedKind === "wallpaper") {
     if (!SUPPORTED_IMAGE_MIME.has(ext)) {

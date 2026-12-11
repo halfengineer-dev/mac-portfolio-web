@@ -7,19 +7,24 @@ import {
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FolderOpen,
   Globe,
   HardDrive,
   Info,
+  KeyRound,
   Laptop,
+  Loader2,
   Lock,
   Radio,
   RotateCcw,
   Share2,
   Smartphone,
   Trash2,
+  Unlock,
   Upload,
 } from "lucide-react";
+import { useCmsStore } from "../../../store/cmsStore.ts";
 import { useDesktopStore } from "../../../store/desktopStore.js";
 import { SafeMarkdownView } from "../../../utils/safeMarkdown.tsx";
 import {
@@ -213,15 +218,150 @@ function SimulatedSpecialView({ locationId, windowId }) {
   );
 }
 
+function LockedFolderGate({ compact = false }) {
+  const lockedFolder = useFinderStore((s) => s.lockedFolder);
+  const unlockLockedFolder = useFinderStore((s) => s.unlockLockedFolder);
+  const clearLockedFolderError = useFinderStore((s) => s.clearLockedFolderError);
+  const lockedMeta = useCmsStore((s) => s.data?.lockedFolder);
+
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (lockedFolder.unlocking) return;
+    await unlockLockedFolder(password);
+  };
+
+  if (lockedMeta?.enabled === false) {
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-2"
+      >
+        <div className="w-12 h-12 rounded-[14px] bg-black/8 dark:bg-white/10 flex items-center justify-center">
+          <Lock className="w-6 h-6 opacity-60" />
+        </div>
+        <h2 className="text-[15px] font-bold">Locked Folder Disabled</h2>
+        <p className="text-[12px] opacity-65 max-w-xs">
+          Access to the Locked Folder is currently disabled by the administrator.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={`flex-1 flex flex-col items-center justify-center ${compact ? "p-4" : "p-6"}`}
+    >
+      <div className="w-full max-w-[340px] rounded-[18px] border border-[var(--os-separator)] bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-md p-5 shadow-lg space-y-4">
+        <div className="flex flex-col items-center text-center space-y-2">
+          <div className="w-12 h-12 rounded-[14px] bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500 shadow-xs">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-[15px] font-bold">Locked Folder</h2>
+            <p className="text-[12px] opacity-70 mt-0.5 leading-snug">
+              Enter the password to access protected documents, PDFs, and images.
+            </p>
+          </div>
+          {lockedMeta?.hint && (
+            <div className="text-[11px] px-2.5 py-1 rounded-full bg-black/6 dark:bg-white/8 opacity-75">
+              Hint: {lockedMeta.hint}
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="relative">
+            <KeyRound className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type={showPassword ? "text" : "password"}
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (lockedFolder.error) clearLockedFolderError();
+              }}
+              placeholder="Enter password..."
+              aria-label="Locked Folder Password"
+              className="w-full h-9 pl-8 pr-9 rounded-[10px] bg-white/80 dark:bg-black/35 border border-[var(--os-separator)] focus:border-[var(--accent-primary)] text-[13px] outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded opacity-60 hover:opacity-100"
+            >
+              {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {lockedFolder.error && (
+            <div
+              role="alert"
+              className="text-[11.5px] text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-[8px] px-2.5 py-1.5 text-center"
+            >
+              {lockedFolder.error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={lockedFolder.unlocking || !password}
+            className="w-full h-9 rounded-[10px] bg-[var(--accent-primary)] text-white text-[12.5px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-50 transition-opacity cursor-pointer"
+          >
+            {lockedFolder.unlocking ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Unlocking...</span>
+              </>
+            ) : (
+              <>
+                <Unlock className="w-3.5 h-3.5" />
+                <span>Unlock Folder</span>
+              </>
+            )}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 function ColumnPreviewInspector({ node, onOpenItem, onQuickLook, onGetInfo }) {
   const nodes = useFinderStore((s) => s.nodes);
   const customTags = useFinderStore((s) => s.customTags);
+  const lockedUnlocked = useFinderStore((s) => s.lockedFolder.unlocked);
   const resolvedUrl = useResolvedNodeUrl(node);
 
   if (!node) {
     return (
       <div className="w-64 shrink-0 p-4 flex items-center justify-center text-[12px] opacity-50 text-center">
         Select an item to preview
+      </div>
+    );
+  }
+
+  if ((node.isLocked || node.id === SYSTEM_IDS.LOCKED) && !lockedUnlocked) {
+    return (
+      <div className="w-64 shrink-0 p-4 flex flex-col items-center justify-center text-center gap-3 border-l border-[var(--os-separator)] bg-black/[0.015] dark:bg-white/[0.015]">
+        <div className="w-12 h-12 rounded-[14px] bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-500">
+          <Lock className="w-6 h-6" />
+        </div>
+        <div>
+          <div className="text-[13px] font-bold">{node.name}</div>
+          <div className="text-[11px] opacity-65 mt-0.5">Password protected</div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenItem(node)}
+          className="px-3.5 py-1.5 rounded-[8px] bg-[var(--accent-primary)] text-white text-[12px] font-medium flex items-center gap-1.5"
+        >
+          <Unlock className="w-3.5 h-3.5" />
+          <span>Unlock Folder</span>
+        </button>
       </div>
     );
   }
@@ -391,6 +531,8 @@ export default function FinderViews({
   const restoreItems = useFinderStore((s) => s.restoreItems);
   const restoreAllTrash = useFinderStore((s) => s.restoreAllTrash);
   const requestEmptyTrash = useFinderStore((s) => s.requestEmptyTrash);
+  const lockedFolder = useFinderStore((s) => s.lockedFolder);
+  const lockLockedFolder = useFinderStore((s) => s.lockLockedFolder);
 
   const [dropTargetFolderId, setDropTargetFolderId] = useState(null);
   const [externalDropActive, setExternalDropActive] = useState(false);
@@ -409,6 +551,10 @@ export default function FinderViews({
 
   if (!isSearchActive && isSpecialSimulated) {
     return <SimulatedSpecialView locationId={locationId} windowId={windowId} />;
+  }
+
+  if (!isSearchActive && locationId === SYSTEM_IDS.LOCKED && !lockedFolder.unlocked) {
+    return <LockedFolderGate />;
   }
 
   const handleItemClick = (e, item) => {
@@ -511,6 +657,15 @@ export default function FinderViews({
       const selNode = nodes[selId];
       if (!selNode) break;
       if (selNode.type === "folder") {
+        if ((selNode.isLocked || selNode.id === SYSTEM_IDS.LOCKED) && !lockedFolder.unlocked) {
+          columns.push({
+            parentId: selNode.id,
+            isLockedGate: true,
+            items: [],
+            selectedChildId: null,
+          });
+          break;
+        }
         const ch = sortNodes(
           getChildren(nodes, selNode.id, { includeHidden: preferences.showHiddenFiles }),
           preferences.sortBy,
@@ -539,9 +694,11 @@ export default function FinderViews({
         {columns.map((col, colIndex) => (
           <div
             key={`${col.parentId}-${colIndex}`}
-            className="w-56 shrink-0 h-full overflow-y-auto os-scroll p-1.5 space-y-0.5"
+            className={`${col.isLockedGate ? "w-80 flex flex-col" : "w-56 p-1.5 space-y-0.5"} shrink-0 h-full overflow-y-auto os-scroll`}
           >
-            {col.items.length === 0 ? (
+            {col.isLockedGate ? (
+              <LockedFolderGate compact />
+            ) : col.items.length === 0 ? (
               <div className="p-4 text-[11.5px] opacity-45 text-center">Empty folder</div>
             ) : (
               col.items.map((item) => {
@@ -756,6 +913,30 @@ export default function FinderViews({
           <div className="text-[11px] opacity-70">
             Supports TXT, MD, JSON, PDF, PNG, JPG, WebP, SVG, and Audio
           </div>
+        </div>
+      )}
+
+      {/* Locked Folder Unlocked Banner */}
+      {!isSearchActive && locationId === SYSTEM_IDS.LOCKED && lockedFolder.unlocked && (
+        <div className="px-4 py-2 border-b border-[var(--os-separator)] bg-emerald-500/[0.06] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 text-[12px]">
+            <Unlock className="w-4 h-4 text-emerald-500" />
+            <span className="font-semibold">Locked Folder</span>
+            <span className="opacity-65 hidden sm:inline">
+              · Unlocked for this session · Protected documents are read-only
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              lockLockedFolder();
+            }}
+            className="px-2.5 py-1 rounded-[7px] bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white text-[11.5px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Lock Folder</span>
+          </button>
         </div>
       )}
 

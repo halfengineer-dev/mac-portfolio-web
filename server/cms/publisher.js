@@ -140,47 +140,93 @@ function mapProjectRow(r) {
   };
 }
 
+export function mapFinderDocumentForPayload(d, { isPublished = true, activeResume = null, unlockToken = null } = {}) {
+  const contentText = isPublished ? d.published_content : d.draft_content;
+  const isActiveResumeDoc = d.metadata_json?.syncedWithActiveResume && activeResume;
+  const isLockedStored = Boolean(d.metadata_json?.isLockedAsset || (d.storage_key && String(d.storage_key).startsWith("locked/")));
+  const tokenSuffix = unlockToken ? `?token=${encodeURIComponent(unlockToken)}` : "";
+
+  let href = isActiveResumeDoc ? "/api/public/resume/file" : d.url_href || undefined;
+  let imageUrl = d.image_url || undefined;
+
+  if (unlockToken && isLockedStored) {
+    const fileEndpoint = `/api/public/finder/locked/file/${encodeURIComponent(d.id)}${tokenSuffix}`;
+    if (d.file_type === "img") {
+      imageUrl = fileEndpoint;
+    } else if (d.file_type === "pdf") {
+      href = fileEndpoint;
+    }
+  }
+
+  return {
+    id: d.id,
+    slug: d.slug,
+    folderId: d.folder_id,
+    name: isActiveResumeDoc ? activeResume.displayName : d.name,
+    icon:
+      d.metadata_json?.icon ||
+      (d.file_type === "pdf"
+        ? "/images/pdf.png"
+        : d.file_type === "img"
+        ? "/images/image.png"
+        : d.file_type === "url"
+        ? "/images/safari.png"
+        : "/images/txt.png"),
+    kind: "file",
+    fileType: d.file_type,
+    subtitle: d.subtitle || undefined,
+    content: contentText,
+    description: contentText
+      ? contentText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
+      : [],
+    href,
+    internalUrl: d.internal_url || undefined,
+    imageUrl,
+    fileSize: d.metadata_json?.fileSize || undefined,
+    mimeType: d.mime_type || undefined,
+    position: d.metadata_json?.position || undefined,
+    status: d.status,
+    visible: Boolean(d.visible),
+    displayOrder: d.display_order,
+    updatedAt: d.updated_at,
+  };
+}
+
 function buildFinderLocations(folders, docs, { mode, activeResume }) {
   const isPublished = mode === "published";
   const visibleFolders = isPublished ? folders.filter((f) => f.visible) : folders;
-  const visibleDocs = isPublished
+  const allVisibleDocs = isPublished
     ? docs.filter((d) => d.visible && d.status === "published")
     : docs.filter((d) => d.status !== "archived");
 
+  const lockedFolderIds = new Set(visibleFolders.filter((f) => f.is_locked).map((f) => f.id));
+  // Propagate lock status to any nested subfolders
+  let addedNested = true;
+  while (addedNested) {
+    addedNested = false;
+    for (const f of visibleFolders) {
+      if (f.parent_id && lockedFolderIds.has(f.parent_id) && !lockedFolderIds.has(f.id)) {
+        lockedFolderIds.add(f.id);
+        addedNested = true;
+      }
+    }
+  }
+
+  const lockedCountByFolder = new Map();
+  for (const d of allVisibleDocs) {
+    if (lockedFolderIds.has(d.folder_id)) {
+      lockedCountByFolder.set(d.folder_id, (lockedCountByFolder.get(d.folder_id) || 0) + 1);
+    }
+  }
+
+  // Never expose locked folder files in public unauthenticated payloads
+  const exposedDocs = isPublished
+    ? allVisibleDocs.filter((d) => !lockedFolderIds.has(d.folder_id))
+    : allVisibleDocs;
+
   const docsByFolder = new Map();
-  for (const d of visibleDocs) {
-    const contentText = isPublished ? d.published_content : d.draft_content;
-    const isActiveResumeDoc = d.metadata_json?.syncedWithActiveResume && activeResume;
-    const mapped = {
-      id: d.id,
-      slug: d.slug,
-      folderId: d.folder_id,
-      name: isActiveResumeDoc ? activeResume.displayName : d.name,
-      icon:
-        d.metadata_json?.icon ||
-        (d.file_type === "pdf"
-          ? "/images/pdf.png"
-          : d.file_type === "img"
-          ? "/images/image.png"
-          : d.file_type === "url"
-          ? "/images/safari.png"
-          : "/images/txt.png"),
-      kind: "file",
-      fileType: d.file_type,
-      subtitle: d.subtitle || undefined,
-      content: contentText,
-      description: contentText
-        ? contentText.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean)
-        : [],
-      href: isActiveResumeDoc ? "/api/public/resume/file" : d.url_href || undefined,
-      internalUrl: d.internal_url || undefined,
-      imageUrl: d.image_url || undefined,
-      position: d.metadata_json?.position || undefined,
-      status: d.status,
-      visible: Boolean(d.visible),
-      displayOrder: d.display_order,
-      updatedAt: d.updated_at,
-    };
+  for (const d of exposedDocs) {
+    const mapped = mapFinderDocumentForPayload(d, { isPublished, activeResume });
     const arr = docsByFolder.get(d.folder_id) || [];
     arr.push(mapped);
     docsByFolder.set(d.folder_id, arr);
@@ -189,6 +235,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
   const childrenByParent = new Map();
   for (const f of visibleFolders) {
     if (!f.parent_id) continue;
+    const isLocked = Boolean(f.is_locked || lockedFolderIds.has(f.id));
     const arr = childrenByParent.get(f.parent_id) || [];
     arr.push({
       id: f.id,
@@ -198,8 +245,10 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       kind: "folder",
       locationType: f.location_type,
       projectId: f.project_id,
+      isLocked,
+      lockedCount: isLocked ? lockedCountByFolder.get(f.id) || 0 : undefined,
       displayOrder: f.display_order,
-      children: (docsByFolder.get(f.id) || []).sort((a, b) => a.displayOrder - b.displayOrder),
+      children: isPublished && isLocked ? [] : (docsByFolder.get(f.id) || []).sort((a, b) => a.displayOrder - b.displayOrder),
     });
     childrenByParent.set(f.parent_id, arr);
   }
@@ -210,6 +259,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
     .sort((a, b) => a.display_order - b.display_order);
 
   for (const root of rootFolders) {
+    const isLocked = Boolean(root.is_locked || lockedFolderIds.has(root.id));
     const subFolders = (childrenByParent.get(root.id) || []).sort(
       (a, b) => a.displayOrder - b.displayOrder
     );
@@ -225,7 +275,9 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       icon: root.icon || "/icons/folder.svg",
       kind: "folder",
       isSystem: Boolean(root.is_system),
-      children: [...subFolders, ...directFiles],
+      isLocked,
+      lockedCount: isLocked ? lockedCountByFolder.get(root.id) || 0 : undefined,
+      children: isPublished && isLocked ? [] : [...subFolders, ...directFiles],
     };
   }
 
@@ -241,9 +293,10 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       displayOrder: f.display_order,
       visible: Boolean(f.visible),
       isSystem: Boolean(f.is_system),
+      isLocked: Boolean(f.is_locked || lockedFolderIds.has(f.id)),
       projectId: f.project_id,
     })),
-    documents: visibleDocs.map((d) => ({
+    documents: exposedDocs.map((d) => ({
       id: d.id,
       slug: d.slug,
       folderId: d.folder_id,
@@ -256,6 +309,13 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       urlHref: d.url_href,
       internalUrl: d.internal_url,
       imageUrl: d.image_url,
+      mimeType: d.mime_type,
+      fileSize: d.metadata_json?.fileSize || undefined,
+      hasStoredFile: Boolean(d.storage_key),
+      previewUrl:
+        !isPublished && d.storage_key
+          ? `/api/admin/finder/documents/${encodeURIComponent(d.id)}/file`
+          : d.image_url || d.url_href || undefined,
       displayOrder: d.display_order,
       visible: Boolean(d.visible),
       status: d.status,
@@ -294,6 +354,7 @@ export async function compilePayload(db, { mode = "published" } = {}) {
     () => getKv(db, "recruiter_mode", null),
     () => getKv(db, "portfolio_moments", null),
     () => getKv(db, "launchpad_config", null),
+    () => getKv(db, "locked_folder_config", null),
   ];
 
   let results;
@@ -332,6 +393,7 @@ export async function compilePayload(db, { mode = "published" } = {}) {
     rawRecruiterMode,
     rawPortfolioMoments,
     rawLaunchpadConfig,
+    rawLockedFolderConfig,
   ] = results;
 
   // Privacy enforcement on public output: hide private email/phone unless marked public
@@ -576,6 +638,17 @@ export async function compilePayload(db, { mode = "published" } = {}) {
     }),
     portfolioMoments: publicSafeMoments,
     launchpad: normalizeLaunchpadConfig(rawLaunchpadConfig),
+    lockedFolder: isPublished
+      ? {
+          enabled: rawLockedFolderConfig?.enabled !== false,
+          hint: rawLockedFolderConfig?.hint || "",
+        }
+      : {
+          enabled: rawLockedFolderConfig?.enabled !== false,
+          hasPassword: Boolean(rawLockedFolderConfig?.passwordHash),
+          passwordVersion: rawLockedFolderConfig?.passwordVersion || 1,
+          hint: rawLockedFolderConfig?.hint || "",
+        },
   };
 }
 

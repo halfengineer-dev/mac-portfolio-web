@@ -238,9 +238,10 @@ export const useDesktopStore = create((set, get) => ({
   terminalDraftTrigger: 0,
   terminalDraftCommand: null,
   terminalExpandTrigger: 0,
-  terminalLaunchOrigin: null,
-  terminalExpandedFromWidget: false,
-  terminalWidgetHidden: false,
+  widgetExpandTriggers: {},
+  widgetLaunchOrigins: {},
+  expandedFromWidget: {},
+  hiddenDesktopWidgets: {},
   settingsTab: "general",
   settingsSubScreen: null,
   settingsHistory: [{ screen: "general", subScreen: null }],
@@ -707,18 +708,30 @@ export const useDesktopStore = create((set, get) => ({
       updates.terminalDraftTrigger = (state.terminalDraftTrigger || 0) + 1;
       updates.terminalDraftCommand = options.terminalDraftCommand;
     }
-    if (id === "terminal") {
-      if (options.launchOrigin) {
-        const nextExpandTrigger = (state.terminalExpandTrigger || 0) + 1;
-        updates.terminalExpandTrigger = nextExpandTrigger;
-        updates.terminalLaunchOrigin = {
-          ...options.launchOrigin,
-          trigger: nextExpandTrigger,
+    if (options.launchOrigin) {
+      const wasHidden = !state.windows[id]?.isOpen || Boolean(state.windows[id]?.isMinimized);
+      if (wasHidden) {
+        const nextExpandTrigger = (state.widgetExpandTriggers?.[id] || 0) + 1;
+        updates.widgetExpandTriggers = {
+          ...(state.widgetExpandTriggers || {}),
+          [id]: nextExpandTrigger,
         };
-        updates.terminalExpandedFromWidget = true;
-      } else {
-        updates.terminalLaunchOrigin = null;
+        updates.widgetLaunchOrigins = {
+          ...(state.widgetLaunchOrigins || {}),
+          [id]: {
+            ...options.launchOrigin,
+            trigger: nextExpandTrigger,
+          },
+        };
+        updates.expandedFromWidget = {
+          ...(state.expandedFromWidget || {}),
+          [id]: true,
+        };
       }
+    } else if (state.widgetLaunchOrigins?.[id]) {
+      const nextOrigins = { ...(state.widgetLaunchOrigins || {}) };
+      delete nextOrigins[id];
+      updates.widgetLaunchOrigins = nextOrigins;
     }
     if (options.settingsTab) {
       const targetNav = resolveSettingsNavigation(options.settingsTab);
@@ -764,18 +777,19 @@ export const useDesktopStore = create((set, get) => ({
       .sort((a, b) => b[1].zIndex - a[1].zIndex);
 
     const nextFocused = openCandidates[0]?.[0] || null;
+    const nextOrigins = { ...(state.widgetLaunchOrigins || {}) };
+    delete nextOrigins[id];
+    const nextExpanded = { ...(state.expandedFromWidget || {}), [id]: false };
+    const nextHidden = { ...(state.hiddenDesktopWidgets || {}), [id]: false };
+
     set({
       windows: nextWindows,
       focusedWindowId: nextFocused,
       activeAppId: nextFocused ? (nextFocused.startsWith("finder-win-") ? "finder" : nextFocused) : "finder",
       activeMenu: null,
-      ...(id === "terminal"
-        ? {
-            terminalLaunchOrigin: null,
-            terminalExpandedFromWidget: false,
-            terminalWidgetHidden: false,
-          }
-        : {}),
+      widgetLaunchOrigins: nextOrigins,
+      expandedFromWidget: nextExpanded,
+      hiddenDesktopWidgets: nextHidden,
     });
   },
 
@@ -794,18 +808,19 @@ export const useDesktopStore = create((set, get) => ({
       .sort((a, b) => b[1].zIndex - a[1].zIndex);
 
     const nextFocused = openCandidates[0]?.[0] || null;
+    const nextOrigins = { ...(state.widgetLaunchOrigins || {}) };
+    delete nextOrigins[id];
+    const nextExpanded = { ...(state.expandedFromWidget || {}), [id]: false };
+    const nextHidden = { ...(state.hiddenDesktopWidgets || {}), [id]: false };
+
     set({
       windows: nextWindows,
       focusedWindowId: nextFocused,
       activeAppId: nextFocused ? (nextFocused.startsWith("finder-win-") ? "finder" : nextFocused) : "finder",
       activeMenu: null,
-      ...(id === "terminal"
-        ? {
-            terminalLaunchOrigin: null,
-            terminalExpandedFromWidget: false,
-            terminalWidgetHidden: false,
-          }
-        : {}),
+      widgetLaunchOrigins: nextOrigins,
+      expandedFromWidget: nextExpanded,
+      hiddenDesktopWidgets: nextHidden,
     });
   },
 
@@ -875,16 +890,25 @@ export const useDesktopStore = create((set, get) => ({
         nextWindows[key] = { ...nextWindows[key], isMinimized: true };
       }
     });
+    const nextOrigins = { ...(state.widgetLaunchOrigins || {}) };
+    const nextExpanded = { ...(state.expandedFromWidget || {}) };
+    const nextHidden = { ...(state.hiddenDesktopWidgets || {}) };
+    Object.keys(nextOrigins).forEach((k) => {
+      if (k !== keepId) delete nextOrigins[k];
+    });
+    Object.keys(nextExpanded).forEach((k) => {
+      if (k !== keepId) nextExpanded[k] = false;
+    });
+    Object.keys(nextHidden).forEach((k) => {
+      if (k !== keepId) nextHidden[k] = false;
+    });
+
     set({
       windows: nextWindows,
       activeMenu: null,
-      ...(keepId !== "terminal"
-        ? {
-            terminalLaunchOrigin: null,
-            terminalExpandedFromWidget: false,
-            terminalWidgetHidden: false,
-          }
-        : {}),
+      widgetLaunchOrigins: nextOrigins,
+      expandedFromWidget: nextExpanded,
+      hiddenDesktopWidgets: nextHidden,
     });
   },
 
@@ -947,13 +971,21 @@ export const useDesktopStore = create((set, get) => ({
   setTerminalTab: (tab) => set({ terminalTab: tab }),
   clearTerminalPendingCommand: () => set({ terminalPendingCommand: null }),
   clearTerminalDraftCommand: () => set({ terminalDraftCommand: null }),
-  setTerminalWidgetHidden: (hidden) => set({ terminalWidgetHidden: Boolean(hidden) }),
-  clearTerminalLaunchOrigin: (trigger) =>
-    set((s) =>
-      !trigger || s.terminalLaunchOrigin?.trigger === trigger
-        ? { terminalLaunchOrigin: null }
-        : {}
-    ),
+  setDesktopWidgetHidden: (widgetId, hidden) =>
+    set((s) => ({
+      hiddenDesktopWidgets: {
+        ...(s.hiddenDesktopWidgets || {}),
+        [widgetId]: Boolean(hidden),
+      },
+    })),
+  clearWidgetLaunchOrigin: (windowId, trigger) =>
+    set((s) => {
+      if (!s.widgetLaunchOrigins?.[windowId]) return {};
+      if (trigger && s.widgetLaunchOrigins[windowId].trigger !== trigger) return {};
+      const next = { ...s.widgetLaunchOrigins };
+      delete next[windowId];
+      return { widgetLaunchOrigins: next };
+    }),
   setSettingsTab: (tab, subScreen = null) => {
     const target = resolveSettingsNavigation(subScreen ? { screen: tab, subScreen } : tab);
     const state = get();
@@ -1452,9 +1484,10 @@ export const useDesktopStore = create((set, get) => ({
         focusedWindowId: null,
         finderLocation: "work",
         finderFolderId: null,
-        terminalLaunchOrigin: null,
-        terminalExpandedFromWidget: false,
-        terminalWidgetHidden: false,
+        widgetExpandTriggers: {},
+        widgetLaunchOrigins: {},
+        expandedFromWidget: {},
+        hiddenDesktopWidgets: {},
         powerState: "active",
       });
     }, 1800);

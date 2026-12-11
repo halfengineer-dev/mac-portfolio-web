@@ -7,6 +7,7 @@ import {
   formatFileSize,
   getChildren,
   getDisplayBreadcrumbParts,
+  isDescendant,
   isInTrash,
   matchesFilter,
   searchNodes,
@@ -195,14 +196,21 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
       const seen = new Set();
       for (const r of recents) {
         const n = nodes[r.nodeId];
-        if (n && !seen.has(n.id) && !isInTrash(nodes, n.id)) {
+        if (n && !seen.has(n.id) && !isInTrash(nodes, n.id) && !isDescendant(nodes, SYSTEM_IDS.LOCKED, n.id)) {
           seen.add(n.id);
           rawList.push(n);
         }
       }
       // Also surface recent portfolio/visitor files if recents list is short
       const recentFiles = Object.values(nodes)
-        .filter((n) => n.type === "file" && !n.isHidden && !isInTrash(nodes, n.id) && !seen.has(n.id))
+        .filter(
+          (n) =>
+            n.type === "file" &&
+            !n.isHidden &&
+            !isInTrash(nodes, n.id) &&
+            !isDescendant(nodes, SYSTEM_IDS.LOCKED, n.id) &&
+            !seen.has(n.id)
+        )
         .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime())
         .slice(0, Math.max(0, 12 - rawList.length));
       rawList = [...rawList, ...recentFiles];
@@ -282,10 +290,17 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
       }
 
       if (item.fileType === "pdf") {
-        if (item.origin === "cms" || item.origin === "system") {
+        const isResumePdf =
+          item.parentId === SYSTEM_IDS.RESUME ||
+          Boolean(item.cmsMeta?.syncedWithActiveResume);
+        if (isResumePdf) {
           openWindow("resume", item);
         } else {
-          openQuickLook(windowId, item.id, orderedIds);
+          const resolvedUrl = item.blobKey ? await resolveBlobUrl(item.blobKey) : item.assetUrl || item.href;
+          openWindow("pdffile", {
+            ...item,
+            pdfUrl: resolvedUrl,
+          });
         }
         return;
       }

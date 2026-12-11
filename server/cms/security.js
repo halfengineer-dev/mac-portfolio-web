@@ -9,9 +9,9 @@ const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const KEY_LEN = 64;
 
-export function hashPassword(password) {
-  if (typeof password !== "string" || password.length < 8 || password.length > 256) {
-    throw new Error("Password must be between 8 and 256 characters.");
+export function hashPassword(password, { minLength = 8 } = {}) {
+  if (typeof password !== "string" || password.length < minLength || password.length > 256) {
+    throw new Error(`Password must be between ${minLength} and 256 characters.`);
   }
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto
@@ -216,6 +216,14 @@ export function detectBinaryFileType(buffer, extHint = "") {
   // JPEG: FF D8 FF
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return { valid: true, mime: "image/jpeg", kind: "image" };
+  }
+
+  // GIF: GIF87a / GIF89a
+  if (buffer.length >= 6) {
+    const gifHead = buffer.subarray(0, 6).toString("ascii");
+    if (gifHead === "GIF87a" || gifHead === "GIF89a") {
+      return { valid: true, mime: "image/gif", kind: "image" };
+    }
   }
 
   // WEBP: RIFF....WEBP

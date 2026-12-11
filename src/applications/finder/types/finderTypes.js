@@ -50,6 +50,7 @@ export const SYSTEM_IDS = {
   PROJECTS: "vfs-projects",
   ABOUT: "vfs-about",
   RESUME: "vfs-resume",
+  LOCKED: "vfs-locked",
   TRASH: "vfs-trash",
 };
 
@@ -70,6 +71,7 @@ export const DEFAULT_SIDEBAR_FAVORITES = [
   SYSTEM_IDS.PROJECTS,
   SYSTEM_IDS.ABOUT,
   SYSTEM_IDS.RESUME,
+  SYSTEM_IDS.LOCKED,
 ];
 
 export const DEFAULT_FINDER_PREFERENCES = {

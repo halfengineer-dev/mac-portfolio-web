@@ -27,6 +27,7 @@ function makeSystemFolder({
   allowVisitorChildren = false,
   isProtectedFolder = true,
   isReadOnly = true,
+  isLocked = false,
   origin = "system",
   summary = null,
   techStack = null,
@@ -63,6 +64,7 @@ function makeSystemFolder({
     origin,
     isReadOnly,
     isProtectedFolder,
+    isLocked,
     allowVisitorChildren,
     cmsMeta,
     displayOrder,
@@ -94,7 +96,7 @@ function makeSystemFile({
     mimeType: meta.mimeType,
     extension: meta.extension,
     fileType: item.fileType || meta.fileType,
-    size: item.fileSize || utf8ByteSize(rawContent) || (item.fileType === "pdf" ? 107872 : 2048),
+    size: item.fileSize || utf8ByteSize(rawContent) || (item.fileType === "pdf" ? (item.name === "documents.pdf" ? 4629057 : 107872) : 2048),
     createdAt: DEFAULT_SYSTEM_TIMESTAMP,
     modifiedAt: item.updatedAt || updatedAt || DEFAULT_SYSTEM_TIMESTAMP,
     isHidden: false,
@@ -130,7 +132,7 @@ function makeSystemFile({
  * Builds the deterministic system + CMS portfolio node map.
  * Never mutates visitor nodes.
  */
-export function buildSystemAndCmsNodes(cmsData = null) {
+export function buildSystemAndCmsNodes(cmsData = null, { unlockedLockedDocs = null } = {}) {
   const nodes = {};
 
   // Core macOS directory hierarchy
@@ -246,6 +248,7 @@ export function buildSystemAndCmsNodes(cmsData = null) {
     work: { id: SYSTEM_IDS.PROJECTS, name: "Projects" },
     about: { id: SYSTEM_IDS.ABOUT, name: "About Me" },
     resume: { id: SYSTEM_IDS.RESUME, name: "Resume" },
+    locked: { id: SYSTEM_IDS.LOCKED, name: "Locked Folder" },
     trash: { id: SYSTEM_IDS.TRASH, name: "Trash" },
   };
 
@@ -310,6 +313,7 @@ export function buildSystemAndCmsNodes(cmsData = null) {
     const mapped = locationRootMap[locObj.type || locKey];
     if (mapped) {
       const targetId = mapped.id;
+      const isLockedLoc = targetId === SYSTEM_IDS.LOCKED || Boolean(locObj.isLocked);
       nodes[targetId] = makeSystemFolder({
         id: targetId,
         parentId: targetId === SYSTEM_IDS.TRASH ? SYSTEM_IDS.ROOT : SYSTEM_IDS.HOME,
@@ -318,11 +322,24 @@ export function buildSystemAndCmsNodes(cmsData = null) {
         allowVisitorChildren: false,
         isProtectedFolder: true,
         isReadOnly: true,
+        isLocked: isLockedLoc,
         origin: "cms",
-        cmsMeta: { cmsId: locObj.id, locationType: locObj.type || locKey },
+        cmsMeta: {
+          cmsId: locObj.id,
+          locationType: locObj.type || locKey,
+          lockedCount: isLockedLoc ? (locObj.lockedCount ?? (locObj.children?.length || 0)) : undefined,
+        },
         displayOrder: customLocOrder++,
       });
-      ingestChildren(locObj.children || [], targetId, locObj.type || locKey, customLocOrder);
+      if (isLockedLoc) {
+        if (Array.isArray(unlockedLockedDocs)) {
+          ingestChildren(unlockedLockedDocs, targetId, "locked", customLocOrder);
+        } else if (cmsData?.isPreview && Array.isArray(locObj.children)) {
+          ingestChildren(locObj.children, targetId, "locked", customLocOrder);
+        }
+      } else {
+        ingestChildren(locObj.children || [], targetId, locObj.type || locKey, customLocOrder);
+      }
     } else {
       // Custom top-level folder created via Admin CMS
       const customId = `cms-loc-${locObj.id || locKey}`;
@@ -339,6 +356,26 @@ export function buildSystemAndCmsNodes(cmsData = null) {
         displayOrder: customLocOrder++,
       });
       ingestChildren(locObj.children || [], customId, locObj.type || locKey, customLocOrder);
+    }
+  }
+
+  // Ensure Locked Folder always exists even if older CMS payload lacked it
+  if (!nodes[SYSTEM_IDS.LOCKED]) {
+    nodes[SYSTEM_IDS.LOCKED] = makeSystemFolder({
+      id: SYSTEM_IDS.LOCKED,
+      parentId: SYSTEM_IDS.HOME,
+      name: "Locked Folder",
+      icon: "/images/folder.png",
+      allowVisitorChildren: false,
+      isProtectedFolder: true,
+      isReadOnly: true,
+      isLocked: true,
+      origin: "cms",
+      cmsMeta: { cmsId: "folder-locked", locationType: "locked", lockedCount: 1 },
+      displayOrder: customLocOrder++,
+    });
+    if (Array.isArray(unlockedLockedDocs)) {
+      ingestChildren(unlockedLockedDocs, SYSTEM_IDS.LOCKED, "locked", customLocOrder);
     }
   }
 
@@ -440,8 +477,8 @@ export function buildInitialVisitorStarterNodes(now = new Date().toISOString()) 
 /**
  * Merges live system/CMS nodes with persisted visitor nodes and visitor tag/comment overlays.
  */
-export function mergeSystemAndVisitorState(persistedState, cmsData = null) {
-  const sysNodes = buildSystemAndCmsNodes(cmsData);
+export function mergeSystemAndVisitorState(persistedState, cmsData = null, { unlockedLockedDocs = null } = {}) {
+  const sysNodes = buildSystemAndCmsNodes(cmsData, { unlockedLockedDocs });
   const visitorNodes = {};
 
   if (persistedState?.nodes) {
@@ -497,6 +534,9 @@ export function resolveLegacyFinderTarget(nodes, finderLocation = "work", finder
     projects: SYSTEM_IDS.PROJECTS,
     about: SYSTEM_IDS.ABOUT,
     resume: SYSTEM_IDS.RESUME,
+    locked: SYSTEM_IDS.LOCKED,
+    "locked-folder": SYSTEM_IDS.LOCKED,
+    "locked folder": SYSTEM_IDS.LOCKED,
     trash: SYSTEM_IDS.TRASH,
     desktop: SYSTEM_IDS.DESKTOP,
     documents: SYSTEM_IDS.DOCUMENTS,

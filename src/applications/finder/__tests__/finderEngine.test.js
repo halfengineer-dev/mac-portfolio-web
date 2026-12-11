@@ -465,3 +465,62 @@ test("FinderStore: Tabs, Quick Look, Get Info, Favorites, Upload Validation & ZI
   assert.equal(multiPayload.bytes[0], 0x50);
   assert.equal(multiPayload.bytes[1], 0x4b);
 });
+
+test("Locked Folder: hides documents.pdf until unlocked with 2Quick4u!, then re-locks cleanly", async () => {
+  const storage = createMemoryFinderStorage();
+  setFinderStorageBackend(storage);
+  useFinderStore.setState({
+    hydrated: false,
+    hydrating: false,
+    lockedFolder: {
+      unlocked: false,
+      unlocking: false,
+      error: null,
+      unlockToken: null,
+      expiresAt: null,
+      documents: null,
+    },
+  });
+  await useFinderStore.getState().hydrate({ storage });
+
+  const initialNodes = useFinderStore.getState().nodes;
+  assert.ok(initialNodes[SYSTEM_IDS.LOCKED]);
+  assert.equal(initialNodes[SYSTEM_IDS.LOCKED].isLocked, true);
+  assert.equal(resolveLegacyFinderTarget(initialNodes, "locked", null), SYSTEM_IDS.LOCKED);
+
+  // Before unlock, documents.pdf is NOT exposed in VFS nodes or search
+  assert.equal(
+    Object.values(initialNodes).some((n) => n.name === "documents.pdf"),
+    false
+  );
+  assert.equal(
+    searchNodes(useFinderStore.getState(), "documents.pdf", { scope: "all" }).length,
+    0
+  );
+
+  // Wrong password fails
+  const badUnlock = await useFinderStore.getState().unlockLockedFolder("wrong-pw");
+  assert.equal(badUnlock.ok, false);
+  assert.equal(useFinderStore.getState().lockedFolder.unlocked, false);
+
+  // Correct password 2Quick4u! unlocks documents.pdf
+  const okUnlock = await useFinderStore.getState().unlockLockedFolder("2Quick4u!");
+  assert.equal(okUnlock.ok, true);
+  assert.equal(useFinderStore.getState().lockedFolder.unlocked, true);
+
+  const unlockedNodes = useFinderStore.getState().nodes;
+  const lockedChildren = getChildren(unlockedNodes, SYSTEM_IDS.LOCKED);
+  const docsPdf = lockedChildren.find((n) => n.name === "documents.pdf");
+  assert.ok(docsPdf);
+  assert.equal(docsPdf.fileType, "pdf");
+  assert.equal(docsPdf.assetUrl, "/files/documents.pdf");
+
+  // Re-locking removes locked children immediately
+  await useFinderStore.getState().lockLockedFolder();
+  assert.equal(useFinderStore.getState().lockedFolder.unlocked, false);
+  assert.equal(getChildren(useFinderStore.getState().nodes, SYSTEM_IDS.LOCKED).length, 0);
+  assert.equal(
+    Object.values(useFinderStore.getState().nodes).some((n) => n.name === "documents.pdf"),
+    false
+  );
+});

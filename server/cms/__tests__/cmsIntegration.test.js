@@ -292,6 +292,55 @@ test("PostgreSQL CMS end-to-end auth, security, draft/publish, Finder, Resume, W
     });
     assert.equal(docPublish.status, 200);
 
+    // 7b. Locked Folder: public payload hides locked files, upload PDF/image to Locked Folder, unlock with 2Quick4u!
+    const lockedFolder = stateRes.data.draft.finder.folders.find((f) => f.locationType === "locked");
+    assert.ok(lockedFolder);
+    assert.equal(lockedFolder.isLocked, true);
+    assert.equal(
+      finderBefore.finder.documents.some((d) => d.folderId === lockedFolder.id),
+      false
+    );
+
+    const lockedImgMp = buildMultipart([
+      { name: "folderId", value: lockedFolder.id },
+      { name: "name", value: "secret-diagram.png" },
+      { name: "publishNow", value: "true" },
+      { name: "file", filename: "secret-diagram.png", contentType: "image/png", data: VALID_PNG_BYTES },
+    ]);
+    const lockedImgRes = await api("/api/admin/finder/documents/upload", {
+      method: "POST",
+      headers: { "Content-Type": lockedImgMp.contentType },
+      body: lockedImgMp.body,
+    });
+    assert.equal(lockedImgRes.status, 201);
+
+    // Direct /uploads/locked/* must be forbidden
+    const directLockedRes = await fetch(`${baseUrl}/uploads/locked/initial-documents.pdf`);
+    assert.equal(directLockedRes.status, 403);
+
+    // Wrong password rejected, 2Quick4u! accepted
+    const badUnlock = await api("/api/public/finder/locked/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "wrong-password" }),
+    });
+    assert.equal(badUnlock.status, 401);
+
+    const okUnlock = await api("/api/public/finder/locked/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "2Quick4u!" }),
+    });
+    assert.equal(okUnlock.status, 200);
+    assert.ok(okUnlock.data.unlockToken);
+    assert.ok(okUnlock.data.documents.some((d) => d.name === "documents.pdf"));
+    assert.ok(okUnlock.data.documents.some((d) => d.name === "secret-diagram.png"));
+
+    const unlockedImg = okUnlock.data.documents.find((d) => d.name === "secret-diagram.png");
+    const streamedLockedImg = await api(unlockedImg.imageUrl);
+    assert.equal(streamedLockedImg.status, 200);
+    assert.equal(Buffer.isBuffer(streamedLockedImg.data), true);
+
     // 8. Resume upload: magic-byte rejection + valid PDF + active delete protection
     const fakePdfMp = buildMultipart([
       { name: "displayName", value: "Fake Resume" },

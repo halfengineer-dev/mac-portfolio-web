@@ -470,11 +470,32 @@ const TRASH_LOCATION = {
     ],
 };
 
+const LOCKED_LOCATION = {
+    id: 5,
+    type: "locked",
+    name: "Locked Folder",
+    icon: "/images/folder.png",
+    kind: "folder",
+    isLocked: true,
+    children: [
+        {
+            id: 1,
+            name: "documents.pdf",
+            icon: "/images/pdf.png",
+            kind: "file",
+            fileType: "pdf",
+            subtitle: "Protected Document",
+            href: "/files/documents.pdf",
+        },
+    ],
+};
+
 export const locations = {
     work: WORK_LOCATION,
     about: ABOUT_LOCATION,
     resume: RESUME_LOCATION,
     trash: TRASH_LOCATION,
+    locked: LOCKED_LOCATION,
 };
 
 const INITIAL_Z_INDEX = 1000;
@@ -491,6 +512,7 @@ const WINDOW_CONFIG = {
     music: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
     txtfile: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
     imgfile: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
+    pdffile: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
     aboutThisMac: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
     systemSettings: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },
     appStore: { isOpen: false, isMinimized: false, isMaximized: false, zIndex: INITIAL_Z_INDEX, data: null },

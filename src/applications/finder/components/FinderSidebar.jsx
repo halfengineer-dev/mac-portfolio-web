@@ -9,11 +9,13 @@ import {
   Globe,
   HardDrive,
   Laptop,
+  Lock,
   Monitor,
   PanelLeftClose,
   Radio,
   Sparkles,
   Trash2,
+  Unlock,
   User,
   X,
 } from "lucide-react";
@@ -25,7 +27,7 @@ import {
   VIRTUAL_LOCATIONS,
 } from "../types/finderTypes.js";
 
-function getFavoriteVisual(targetId, nodes) {
+function getFavoriteVisual(targetId, nodes, lockedUnlocked = false) {
   if (targetId === VIRTUAL_LOCATIONS.AIRDROP) return { label: "AirDrop", Icon: Radio, color: "text-sky-500" };
   if (targetId === VIRTUAL_LOCATIONS.RECENTS) return { label: "Recents", Icon: Clock, color: "text-blue-500" };
   if (targetId === SYSTEM_IDS.APPLICATIONS) return { label: "Applications", Icon: Sparkles, color: "text-indigo-500" };
@@ -35,6 +37,13 @@ function getFavoriteVisual(targetId, nodes) {
   if (targetId === SYSTEM_IDS.PROJECTS) return { label: "Projects", Icon: Folder, color: "text-amber-500" };
   if (targetId === SYSTEM_IDS.ABOUT) return { label: "About Me", Icon: User, color: "text-purple-500" };
   if (targetId === SYSTEM_IDS.RESUME) return { label: "Resume", Icon: FileText, color: "text-rose-500" };
+  if (targetId === SYSTEM_IDS.LOCKED) {
+    return {
+      label: nodes[targetId]?.name || "Locked Folder",
+      Icon: lockedUnlocked ? Unlock : Lock,
+      color: lockedUnlocked ? "text-emerald-500" : "text-amber-500",
+    };
+  }
   const node = nodes[targetId];
   return {
     label: node?.name || "Folder",
@@ -58,6 +67,7 @@ export default function FinderSidebar({
   const customTags = useFinderStore((s) => s.customTags);
   const collapsedSections = useFinderStore((s) => s.preferences.sidebarCollapsedSections);
   const dragState = useFinderStore((s) => s.dragState);
+  const lockedUnlocked = useFinderStore((s) => s.lockedFolder.unlocked);
 
   const navigateTo = useFinderStore((s) => s.navigateTo);
   const toggleSidebarSection = useFinderStore((s) => s.toggleSidebarSection);
@@ -74,6 +84,7 @@ export default function FinderSidebar({
   const customCmsLocations = Object.values(nodes).filter(
     (n) => n.cmsMeta?.isCustomLocation && !favorites.includes(n.id)
   );
+  const showLockedInLocations = Boolean(nodes[SYSTEM_IDS.LOCKED]) && !favorites.includes(SYSTEM_IDS.LOCKED);
   const allTags = [...BUILTIN_TAGS, ...(customTags || [])];
 
   const handleSelectLocation = (locId) => {
@@ -200,7 +211,7 @@ export default function FinderSidebar({
                 const node = nodes[favId];
                 if (!isVirtual && !node) return null;
 
-                const { label, Icon, color } = getFavoriteVisual(favId, nodes);
+                const { label, Icon, color } = getFavoriteVisual(favId, nodes, lockedUnlocked);
                 const isActive = activeLocationId === favId;
                 const isDropOver = dropTargetId === favId;
                 const canAcceptDrop = !isVirtual && node?.allowVisitorChildren;
@@ -302,6 +313,27 @@ export default function FinderSidebar({
                   <span className="truncate">Macintosh HD</span>
                 </button>
               </li>
+
+              {showLockedInLocations && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLocation(SYSTEM_IDS.LOCKED)}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] text-[12.5px] font-medium text-left transition-colors ${
+                      activeLocationId === SYSTEM_IDS.LOCKED
+                        ? "bg-[var(--accent-primary)]/16 text-[var(--accent-primary)]"
+                        : "hover:bg-black/6 dark:hover:bg-white/10"
+                    }`}
+                  >
+                    {lockedUnlocked ? (
+                      <Unlock className="w-4 h-4 shrink-0 text-emerald-500" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                    )}
+                    <span className="truncate">{nodes[SYSTEM_IDS.LOCKED]?.name || "Locked Folder"}</span>
+                  </button>
+                </li>
+              )}
 
               <li>
                 <button

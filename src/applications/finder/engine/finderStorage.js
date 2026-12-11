@@ -1,4 +1,4 @@
-import { DEFAULT_FINDER_PREFERENCES, DEFAULT_SIDEBAR_FAVORITES } from "../types/finderTypes.js";
+import { DEFAULT_FINDER_PREFERENCES, DEFAULT_SIDEBAR_FAVORITES, SYSTEM_IDS } from "../types/finderTypes.js";
 
 const DB_NAME = "sd_os_finder_vfs_db";
 const DB_VERSION = 1;
@@ -122,12 +122,18 @@ export function validateAndMigratePersistedState(raw) {
     }
   }
 
+  const rawFavs = Array.isArray(raw.favorites) ? raw.favorites : [...DEFAULT_SIDEBAR_FAVORITES];
+  const migratedFavs =
+    version < 2 && !rawFavs.includes(SYSTEM_IDS.LOCKED)
+      ? [...rawFavs, SYSTEM_IDS.LOCKED]
+      : rawFavs;
+
   return {
-    version,
+    version: Math.max(2, version),
     seededStarters: Boolean(raw.seededStarters),
     nodes: visitorNodes,
     trashMeta: raw.trashMeta && typeof raw.trashMeta === "object" ? raw.trashMeta : {},
-    favorites: Array.isArray(raw.favorites) ? raw.favorites : [...DEFAULT_SIDEBAR_FAVORITES],
+    favorites: migratedFavs,
     customTags: Array.isArray(raw.customTags) ? raw.customTags : [],
     recents: Array.isArray(raw.recents) ? raw.recents.slice(0, 40) : [],
     visitorOverlays: raw.visitorOverlays && typeof raw.visitorOverlays === "object" ? raw.visitorOverlays : {},
@@ -143,7 +149,7 @@ export function extractVisitorSnapshot(state) {
   }
   return {
     key: VFS_STATE_KEY,
-    version: state.version || 1,
+    version: Math.max(2, state.version || 2),
     seededStarters: true,
     nodes: visitorNodes,
     trashMeta: state.trashMeta || {},

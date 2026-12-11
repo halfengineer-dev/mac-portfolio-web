@@ -88,7 +88,7 @@ const NAV_ITEMS = [
   { id: "skills", label: "Skills", icon: Layers },
   { id: "projects", label: "Projects", icon: FolderGit2 },
   { id: "resume", label: "Resume", icon: FileText },
-  { id: "finder", label: "Finder Files", icon: FolderOpen },
+  { id: "finder", label: "Finder & Locked", icon: FolderOpen },
   { id: "wallpapers", label: "Wallpapers", icon: ImageIcon },
   { id: "dock", label: "Dock & Apps", icon: AppWindow },
   { id: "music", label: "Music Library", icon: Music },
@@ -399,6 +399,7 @@ export default function AdminShell({
               <FinderSection
                 folders={draft.finder.folders}
                 documents={draft.finder.documents}
+                lockedFolder={draft.lockedFolder}
                 onSaved={onReload}
                 onToast={showToast}
               />

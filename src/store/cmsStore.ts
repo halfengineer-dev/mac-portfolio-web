@@ -360,6 +360,7 @@ function buildDefaultCmsPayload(): CmsPortfolioPayload {
     },
     recruiterMode: buildDefaultRecruiterModeConfig() as RecruiterModeConfig,
     portfolioMoments: buildDefaultPortfolioMomentsConfig() as PortfolioMomentsConfig,
+    lockedFolder: { enabled: true, hint: "" },
   };
 }
 

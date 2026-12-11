@@ -410,6 +410,7 @@ export default function DesktopHome() {
           className="hidden md:block absolute bottom-[92px] right-4 sm:right-7"
         >
           <DesktopMusicWidget
+            wasRecentlyDragged={() => isWidgetRecentlyDragged("music")}
             onDragStart={(e) => startWidgetDrag("music", e)}
             onContextMenu={(e) =>
               openContextMenu(e, { kind: "widget", widgetId: "music", label: "Music Widget" })

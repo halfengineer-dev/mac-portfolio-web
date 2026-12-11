@@ -51,6 +51,7 @@ export function getCmsConfig(env = process.env) {
     limits: {
       jsonBytes: 2 * 1024 * 1024, // 2 MB JSON payload limit
       resumeBytes: 15 * 1024 * 1024, // 15 MB PDF
+      finderPdfBytes: 25 * 1024 * 1024, // 25 MB Finder PDF
       imageBytes: 25 * 1024 * 1024, // 25 MB image/wallpaper
       heicBytes: 120 * 1024 * 1024, // 120 MB multi-frame HEIC
       audioBytes: 50 * 1024 * 1024, // 50 MB audio
@@ -64,6 +65,7 @@ export const SUPPORTED_IMAGE_MIME = new Map([
   [".jpeg", "image/jpeg"],
   [".png", "image/png"],
   [".webp", "image/webp"],
+  [".gif", "image/gif"],
   [".avif", "image/avif"],
   [".svg", "image/svg+xml"],
   [".heic", "image/heic"],
