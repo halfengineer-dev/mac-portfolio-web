@@ -55,6 +55,7 @@ export function getCmsConfig(env = process.env) {
       imageBytes: 25 * 1024 * 1024, // 25 MB image/wallpaper
       heicBytes: 120 * 1024 * 1024, // 120 MB multi-frame HEIC
       audioBytes: 50 * 1024 * 1024, // 50 MB audio
+      videoBytes: 100 * 1024 * 1024, // 100 MB video
       documentBytes: 2 * 1024 * 1024, // 2 MB text/md/json
     },
   };
@@ -80,6 +81,12 @@ export const SUPPORTED_AUDIO_MIME = new Map([
   [".wav", "audio/wav"],
   [".flac", "audio/flac"],
   [".webm", "audio/webm"],
+]);
+
+export const SUPPORTED_VIDEO_MIME = new Map([
+  [".mp4", "video/mp4"],
+  [".webm", "video/webm"],
+  [".mov", "video/quicktime"],
 ]);
 
 export const SUPPORTED_DOC_MIME = new Map([

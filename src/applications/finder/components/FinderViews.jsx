@@ -17,20 +17,24 @@ import {
   Loader2,
   Lock,
   Radio,
+  RefreshCw,
   RotateCcw,
   Share2,
   Smartphone,
   Trash2,
   Unlock,
   Upload,
+  X,
 } from "lucide-react";
 import { useCmsStore } from "../../../store/cmsStore.ts";
 import { useDesktopStore } from "../../../store/desktopStore.js";
 import { SafeMarkdownView } from "../../../utils/safeMarkdown.tsx";
 import {
+  canAcceptDropTarget,
   formatDisplayName,
   formatFileSize,
   getChildren,
+  getFolderOperationMode,
   getNodeAncestors,
   getVirtualPath,
   groupNodes,
@@ -464,6 +468,12 @@ function GalleryStagePreview({ item, onOpenItem, onQuickLook }) {
           onDoubleClick={() => onOpenItem(item)}
           className="max-h-full max-w-full object-contain rounded-[12px] shadow-md cursor-pointer"
         />
+      ) : item.fileType === "video" && url ? (
+        <video
+          controls
+          src={url}
+          className="max-h-full max-w-full rounded-[12px] shadow-md bg-black"
+        />
       ) : item.fileType === "audio" && url ? (
         <div className="p-6 rounded-[16px] border border-[var(--os-separator)] bg-black/[0.03] dark:bg-white/[0.04] flex flex-col items-center gap-3 w-full max-w-sm">
           <FinderItemThumbnail node={item} sizePx={72} />
@@ -533,6 +543,12 @@ export default function FinderViews({
   const requestEmptyTrash = useFinderStore((s) => s.requestEmptyTrash);
   const lockedFolder = useFinderStore((s) => s.lockedFolder);
   const lockLockedFolder = useFinderStore((s) => s.lockLockedFolder);
+  const adminSession = useFinderStore((s) => s.adminSession);
+  const recentDropFolderId = useFinderStore((s) => s.recentDropFolderId);
+  const uploadJobs = useFinderStore((s) => s.uploadJobs);
+  const retryUploadJob = useFinderStore((s) => s.retryUploadJob);
+  const dismissUploadJob = useFinderStore((s) => s.dismissUploadJob);
+  const clearCompletedUploads = useFinderStore((s) => s.clearCompletedUploads);
 
   const [dropTargetFolderId, setDropTargetFolderId] = useState(null);
   const [externalDropActive, setExternalDropActive] = useState(false);
@@ -540,6 +556,11 @@ export default function FinderViews({
 
   const locationId = tab?.locationId;
   const currentFolderNode = nodes[locationId];
+  const currentFolderMode = getFolderOperationMode(nodes, locationId, {
+    isAdminAuthenticated: adminSession.authenticated,
+    unlockedFolderIds: adminSession.unlockedVfsIds,
+  });
+  const isCurrentFolderAdminUnlocked = currentFolderMode === "admin-unlocked";
   const selectedIds = tab?.selectedIds || [];
   const selectedSet = new Set(selectedIds);
   const orderedIds = items.map((n) => n.id);
@@ -581,6 +602,25 @@ export default function FinderViews({
     setDragState({ sourceWindowId: windowId, nodeIds: idsToDrag });
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", item.name);
+  };
+
+  const handleFolderDragOver = (e, targetFolderId) => {
+    const isExternal = Boolean(e.dataTransfer?.types?.includes("Files"));
+    const dropCheck = canAcceptDropTarget(nodes, targetFolderId, {
+      dragNodeIds: dragState?.nodeIds,
+      isExternalFiles: isExternal,
+      isAdminAuthenticated: adminSession.authenticated,
+      unlockedFolderIds: adminSession.unlockedVfsIds,
+    });
+    if (dropCheck.allowed) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = dropCheck.kind === "upload" ? "copy" : "move";
+      setExternalDropActive(false);
+      if (dropTargetFolderId !== targetFolderId) {
+        setDropTargetFolderId(targetFolderId);
+      }
+    }
   };
 
   const handleFolderDrop = async (e, targetFolderId) => {
@@ -710,10 +750,7 @@ export default function FinderViews({
                     draggable
                     onDragStart={(e) => handleItemDragStart(e, item)}
                     onDragOver={(e) => {
-                      if (item.type === "folder" && item.allowVisitorChildren) {
-                        e.preventDefault();
-                        setDropTargetFolderId(item.id);
-                      }
+                      if (item.type === "folder") handleFolderDragOver(e, item.id);
                     }}
                     onDragLeave={() => {
                       if (dropTargetFolderId === item.id) setDropTargetFolderId(null);
@@ -729,9 +766,9 @@ export default function FinderViews({
                     }}
                     onDoubleClick={() => onOpenItem(item)}
                     onContextMenu={(e) => onOpenContextMenu(e, { kind: "item", item })}
-                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[7px] text-[12px] text-left transition-colors ${
-                      dropTargetFolderId === item.id
-                        ? "bg-[var(--accent-primary)]/25 ring-1 ring-[var(--accent-primary)]"
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-[7px] text-[12px] text-left transition-all ${
+                      dropTargetFolderId === item.id || recentDropFolderId === item.id
+                        ? "bg-[var(--accent-primary)]/25 ring-1 ring-[var(--accent-primary)] scale-[1.01]"
                         : isSel
                         ? "bg-[var(--accent-primary)] text-white font-medium"
                         : "hover:bg-black/6 dark:hover:bg-white/10"
@@ -890,8 +927,9 @@ export default function FinderViews({
       onClick={() => clearSelection(windowId)}
       onContextMenu={(e) => onOpenContextMenu(e, { kind: "empty", folderId: locationId })}
       onDragOver={(e) => {
-        if (e.dataTransfer?.types?.includes("Files")) {
+        if (e.dataTransfer?.types?.includes("Files") && currentFolderMode !== "system-locked") {
           e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
           setExternalDropActive(true);
         }
       }}
@@ -908,10 +946,12 @@ export default function FinderViews({
         <div className="pointer-events-none absolute inset-2 z-30 rounded-[14px] border-2 border-dashed border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
           <Upload className="w-8 h-8 text-[var(--accent-primary)]" />
           <div className="text-[13px] font-semibold">
-            Drop files to upload into {currentFolderNode?.name || "Finder"}
+            {isCurrentFolderAdminUnlocked
+              ? `Drop to upload persistently into ${currentFolderNode?.name || "Finder"} (Admin)`
+              : `Drop files into ${currentFolderNode?.name || "Finder"}`}
           </div>
           <div className="text-[11px] opacity-70">
-            Supports TXT, MD, JSON, PDF, PNG, JPG, WebP, SVG, and Audio
+            Supports PDF, Images, Video, Audio, TXT, Markdown, and JSON
           </div>
         </div>
       )}
@@ -923,7 +963,9 @@ export default function FinderViews({
             <Unlock className="w-4 h-4 text-emerald-500" />
             <span className="font-semibold">Locked Folder</span>
             <span className="opacity-65 hidden sm:inline">
-              · Unlocked for this session · Protected documents are read-only
+              {isCurrentFolderAdminUnlocked
+                ? "· Admin Mode · Drag & drop uploads save permanently to production"
+                : "· Unlocked for this session · Drop files to try locally"}
             </span>
           </div>
           <button
@@ -1062,8 +1104,8 @@ export default function FinderViews({
           <p className="text-[12px] opacity-75 mt-1 max-w-xs">
             {isSearchActive
               ? "Try a different keyword, clear filters, or switch search scope to This Mac."
-              : currentFolderNode?.allowVisitorChildren
-              ? "Right-click to create a folder or document, or drag files here to upload."
+              : currentFolderMode !== "system-locked"
+              ? "Right-click to create a folder or document, or drag files here."
               : "No items in this location."}
           </p>
         </div>
@@ -1120,17 +1162,14 @@ export default function FinderViews({
                   )}
                   {grp.items.map((item) => {
                     const selected = selectedSet.has(item.id);
-                    const isDrop = dropTargetFolderId === item.id;
+                    const isDrop = dropTargetFolderId === item.id || recentDropFolderId === item.id;
                     return (
                       <tr
                         key={item.id}
                         draggable
                         onDragStart={(e) => handleItemDragStart(e, item)}
                         onDragOver={(e) => {
-                          if (item.type === "folder" && item.allowVisitorChildren) {
-                            e.preventDefault();
-                            setDropTargetFolderId(item.id);
-                          }
+                          if (item.type === "folder") handleFolderDragOver(e, item.id);
                         }}
                         onDragLeave={() => {
                           if (dropTargetFolderId === item.id) setDropTargetFolderId(null);
@@ -1211,7 +1250,7 @@ export default function FinderViews({
               >
                 {grp.items.map((item) => {
                   const selected = selectedSet.has(item.id);
-                  const isDrop = dropTargetFolderId === item.id;
+                  const isDrop = dropTargetFolderId === item.id || recentDropFolderId === item.id;
                   return (
                     <div
                       key={item.id}
@@ -1220,10 +1259,7 @@ export default function FinderViews({
                       draggable
                       onDragStart={(e) => handleItemDragStart(e, item)}
                       onDragOver={(e) => {
-                        if (item.type === "folder" && item.allowVisitorChildren) {
-                          e.preventDefault();
-                          setDropTargetFolderId(item.id);
-                        }
+                        if (item.type === "folder") handleFolderDragOver(e, item.id);
                       }}
                       onDragLeave={() => {
                         if (dropTargetFolderId === item.id) setDropTargetFolderId(null);
@@ -1241,11 +1277,11 @@ export default function FinderViews({
                       }}
                       onContextMenu={(e) => onOpenContextMenu(e, { kind: "item", item })}
                       aria-selected={selected}
-                      className={`group flex flex-col items-center text-center p-2.5 rounded-[12px] transition-colors ${
+                      className={`group flex flex-col items-center text-center p-2.5 rounded-[12px] transition-all ${
                         item.type === "folder" ? "cursor-pointer" : "cursor-default"
                       } ${
                         isDrop
-                          ? "bg-[var(--accent-primary)]/22 ring-2 ring-[var(--accent-primary)]"
+                          ? "bg-[var(--accent-primary)]/22 ring-2 ring-[var(--accent-primary)] scale-[1.03]"
                           : selected
                           ? "bg-[var(--accent-primary)]/16 ring-1 ring-[var(--accent-primary)]"
                           : "hover:bg-black/5 dark:hover:bg-white/8"
@@ -1286,6 +1322,72 @@ export default function FinderViews({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Non-intrusive Upload Progress & Retry Tray */}
+      {uploadJobs.length > 0 && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-3 right-3 z-40 w-72 rounded-[14px] tahoe-glass-elevated border border-white/25 shadow-xl p-2.5 space-y-2 text-[11.5px]"
+        >
+          <div className="flex items-center justify-between px-1">
+            <span className="font-semibold opacity-80">
+              Uploads ({uploadJobs.filter((j) => j.status === "uploading").length} active)
+            </span>
+            <button
+              type="button"
+              onClick={clearCompletedUploads}
+              className="text-[10.5px] opacity-65 hover:opacity-100"
+            >
+              Clear finished
+            </button>
+          </div>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto os-scroll">
+            {uploadJobs.map((job) => (
+              <div
+                key={job.id}
+                className="p-2 rounded-[9px] bg-black/[0.04] dark:bg-white/[0.06] space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium truncate">{job.fileName}</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {job.status === "error" && (
+                      <button
+                        type="button"
+                        onClick={() => retryUploadJob(windowId, job.id)}
+                        className="px-1.5 py-0.5 rounded bg-[var(--accent-primary)] text-white text-[10px] inline-flex items-center gap-0.5"
+                      >
+                        <RefreshCw className="w-2.5 h-2.5" />
+                        Retry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => dismissUploadJob(job.id)}
+                      aria-label="Dismiss upload"
+                      className="p-0.5 rounded opacity-55 hover:opacity-100"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <div className="h-1.5 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                  <div
+                    style={{ width: `${Math.max(4, job.progress)}%` }}
+                    className={`h-full transition-all ${
+                      job.status === "error"
+                        ? "bg-rose-500"
+                        : job.status === "done"
+                        ? "bg-emerald-500"
+                        : "bg-[var(--accent-primary)]"
+                    }`}
+                  />
+                </div>
+                {job.error && <div className="text-[10.5px] text-rose-500 truncate">{job.error}</div>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

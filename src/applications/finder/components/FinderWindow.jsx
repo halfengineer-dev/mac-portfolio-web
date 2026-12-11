@@ -7,6 +7,7 @@ import {
   formatFileSize,
   getChildren,
   getDisplayBreadcrumbParts,
+  getFolderOperationMode,
   isDescendant,
   isInTrash,
   matchesFilter,
@@ -108,6 +109,8 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
   const goForward = useFinderStore((s) => s.goForward);
   const goToParent = useFinderStore((s) => s.goToParent);
   const uploadFiles = useFinderStore((s) => s.uploadFiles);
+  const refreshAdminFinderSession = useFinderStore((s) => s.refreshAdminFinderSession);
+  const adminSession = useFinderStore((s) => s.adminSession);
   const resolveBlobUrl = useFinderStore((s) => s.resolveBlobUrl);
   const exportNodesPayload = useFinderStore((s) => s.exportNodesPayload);
   const recordRecentOpen = useFinderStore((s) => s.recordRecentOpen);
@@ -137,6 +140,12 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
       hydrate({ cmsData });
     }
   }, [hydrated, hydrate, cmsData]);
+
+  useEffect(() => {
+    if (hydrated && !adminSession.checked) {
+      refreshAdminFinderSession();
+    }
+  }, [hydrated, adminSession.checked, refreshAdminFinderSession]);
 
   useEffect(() => {
     if (hydrated && cmsData) {
@@ -305,7 +314,7 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
         return;
       }
 
-      if (item.fileType === "url" || item.internalUrl || item.href) {
+      if (item.fileType === "url" || (item.internalUrl && !item.assetUrl)) {
         openWindow(
           "safari",
           { url: item.internalUrl || item.href, newTab: true },
@@ -314,8 +323,17 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
         return;
       }
 
-      if (item.fileType === "audio") {
+      if (item.fileType === "audio" || item.fileType === "video") {
         openQuickLook(windowId, item.id, orderedIds);
+        return;
+      }
+
+      if (item.href && item.fileType !== "txt" && item.fileType !== "md" && item.fileType !== "json") {
+        openWindow(
+          "safari",
+          { url: item.internalUrl || item.href, newTab: true },
+          { recentLabel: item.name }
+        );
         return;
       }
 
@@ -644,7 +662,7 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".txt,.md,.markdown,.json,.csv,.log,.pdf,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp3,.wav,.m4a,.ogg,.aac,.flac,.webm"
+            accept=".txt,.md,.markdown,.json,.csv,.log,.pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.mp3,.wav,.m4a,.ogg,.aac,.flac,.webm,.mp4,.mov"
             className="hidden"
             onChange={(e) => {
               if (e.target.files?.length) {
@@ -720,22 +738,34 @@ export default function FinderWindow({ windowId = "finder", isPrimaryOverlayHost
 
             {/* Status Bar */}
             {preferences.showStatusBar && (
-              <div className="h-6 px-3 border-t border-[var(--os-separator)] flex items-center justify-between text-[11px] opacity-65 shrink-0 bg-black/[0.02] dark:bg-white/[0.02]">
+              <div className="h-6 px-3 border-t border-[var(--os-separator)] flex items-center justify-between text-[11px] opacity-70 shrink-0 bg-black/[0.02] dark:bg-white/[0.02]">
                 <span>
                   {activeTab?.selectedIds?.length
                     ? `${activeTab.selectedIds.length} of ${displayedItems.length} selected`
                     : `${displayedItems.length} item${displayedItems.length === 1 ? "" : "s"}`}
                 </span>
-                <span className="truncate">
-                  {currentFolderNode?.allowVisitorChildren
-                    ? `Editable Workspace · ${formatFileSize(
-                        Object.values(nodes)
-                          .filter((n) => n.origin === "visitor")
-                          .reduce((sum, n) => sum + Number(n.size || 0), 0)
-                      )} used`
-                    : currentFolderNode?.isReadOnly
-                    ? "Portfolio System (Read-Only)"
-                    : "Virtual Filesystem"}
+                <span className="truncate flex items-center gap-1.5">
+                  {(() => {
+                    const mode = getFolderOperationMode(nodes, locationId, {
+                      isAdminAuthenticated: adminSession.authenticated,
+                      unlockedFolderIds: adminSession.unlockedVfsIds,
+                    });
+                    if (mode === "admin-unlocked") {
+                      return (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                          <span>Admin · Editable · Production Storage</span>
+                        </>
+                      );
+                    }
+                    if (mode === "visitor-sandbox") {
+                      const localBytes = Object.values(nodes)
+                        .filter((n) => n.origin === "visitor")
+                        .reduce((sum, n) => sum + Number(n.size || 0), 0);
+                      return `Stored locally in this browser · ${formatFileSize(localBytes)} used`;
+                    }
+                    return "System Directory";
+                  })()}
                 </span>
               </div>
             )}

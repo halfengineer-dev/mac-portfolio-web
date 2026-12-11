@@ -7,6 +7,7 @@ import {
   SUPPORTED_AUDIO_MIME,
   SUPPORTED_DOC_MIME,
   SUPPORTED_IMAGE_MIME,
+  SUPPORTED_VIDEO_MIME,
 } from "./config.js";
 import {
   detectBinaryFileType,
@@ -181,7 +182,7 @@ export function saveUploadedFile({
   category,
   originalFilename,
   buffer,
-  allowedKind, // 'pdf' | 'image' | 'wallpaper' | 'audio' | 'doc'
+  allowedKind, // 'pdf' | 'image' | 'wallpaper' | 'audio' | 'video' | 'doc'
   maxBytes,
 }) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
@@ -207,6 +208,10 @@ export function saveUploadedFile({
   } else if (allowedKind === "audio") {
     if (!SUPPORTED_AUDIO_MIME.has(ext)) {
       throw badUpload(`Unsupported audio format '${ext}'. Allowed: mp3, m4a, aac, ogg, wav, flac, webm.`);
+    }
+  } else if (allowedKind === "video") {
+    if (!SUPPORTED_VIDEO_MIME.has(ext)) {
+      throw badUpload(`Unsupported video format '${ext}'. Allowed: mp4, webm, mov.`);
     }
   } else if (allowedKind === "doc") {
     if (!SUPPORTED_DOC_MIME.has(ext)) {
@@ -246,7 +251,17 @@ export function saveUploadedFile({
     if (allowedKind === "audio" && signature.kind !== "audio") {
       throw badUpload("File is not a valid audio file.");
     }
-    detectedMime = signature.mime;
+    if (allowedKind === "video") {
+      if (signature.kind === "video") {
+        detectedMime = signature.mime;
+      } else if (ext === ".webm" && signature.kind === "audio") {
+        detectedMime = "video/webm";
+      } else {
+        throw badUpload("File is not a valid video file.");
+      }
+    } else {
+      detectedMime = signature.mime;
+    }
   }
 
   const safeCategory = sanitizeSlug(category, "general");

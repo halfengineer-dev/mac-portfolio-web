@@ -244,7 +244,7 @@ export function detectBinaryFileType(buffer, extHint = "") {
     return { valid: true, mime: "audio/wav", kind: "audio" };
   }
 
-  // ISO BMFF (ftyp): AVIF, HEIC, HEIF, M4A/MP4
+  // ISO BMFF (ftyp): AVIF, HEIC, HEIF, MP4/MOV/M4A
   if (buffer.length >= 12 && buffer.subarray(4, 8).toString("ascii") === "ftyp") {
     const brand = buffer.subarray(8, 12).toString("ascii").toLowerCase();
     const fullBox = buffer.subarray(8, Math.min(buffer.length, 64)).toString("ascii").toLowerCase();
@@ -258,7 +258,16 @@ export function detectBinaryFileType(buffer, extHint = "") {
     ) {
       return { valid: true, mime: "image/heic", kind: "heic" };
     }
+    if (ext === ".mov" || brand === "qt  ") {
+      return { valid: true, mime: "video/quicktime", kind: "video" };
+    }
+    if (ext === ".mp4" || ["mp41", "avc1", "m4v "].includes(brand)) {
+      return { valid: true, mime: "video/mp4", kind: "video" };
+    }
     if (["m4a ", "m4b ", "mp42", "isom"].includes(brand) || ext === ".m4a") {
+      if (ext === ".mp4") {
+        return { valid: true, mime: "video/mp4", kind: "video" };
+      }
       return { valid: true, mime: "audio/mp4", kind: "audio" };
     }
   }
@@ -296,8 +305,12 @@ export function detectBinaryFileType(buffer, extHint = "") {
     return { valid: true, mime: "audio/flac", kind: "audio" };
   }
 
-  // WebM audio: 1A 45 DF A3
+  // WebM audio or video: 1A 45 DF A3 (EBML)
   if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3 && ext === ".webm") {
+    const headerSample = buffer.subarray(0, Math.min(buffer.length, 4096)).toString("latin1");
+    if (/V_VP8|V_VP9|V_AV1|V_MPEG4/i.test(headerSample)) {
+      return { valid: true, mime: "video/webm", kind: "video" };
+    }
     return { valid: true, mime: "audio/webm", kind: "audio" };
   }
 

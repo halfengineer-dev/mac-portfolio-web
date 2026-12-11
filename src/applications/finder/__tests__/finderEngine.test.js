@@ -12,6 +12,8 @@ import {
 } from "../engine/finderStorage.js";
 import {
   applyNodeTags,
+  canAcceptDropTarget,
+  canFolderReceiveVisitorItems,
   copyNodesToFolder,
   createCustomTag,
   createEmptyVfsState,
@@ -20,6 +22,7 @@ import {
   duplicateNodes,
   emptyTrash,
   getChildren,
+  getFolderOperationMode,
   getVirtualPath,
   groupNodes,
   moveNodesToFolder,
@@ -181,18 +184,28 @@ test("VFS: Trash, Restore to original parent, Fallback restore, Permanent delete
   assert.ok(remainingTrash.some((n) => n.name === "early-prototype.png"));
 });
 
-test("Security: Portfolio system/CMS documents are protected and unsafe uploads are rejected", () => {
+test("Security: Portfolio system/CMS documents are protected while visitor sandbox simulation stays isolated", () => {
   let state = buildTestVfsState();
 
-  // Attempt to rename, edit, move, or delete About Me / Resume / Projects files
+  // Attempt to rename, edit, move, or delete About Me / Resume / Projects system files
   const aboutTxt = Object.values(state.nodes).find((n) => n.name === "about-sourav.txt");
   assert.ok(aboutTxt);
   assert.ok(renameNode(state, aboutTxt.id, "hacked.txt").error);
   assert.ok(updateFileContent(state, aboutTxt.id, "hacked").error);
   assert.ok(moveNodesToFolder(state, [aboutTxt.id], SYSTEM_IDS.DOCUMENTS).error);
   assert.ok(moveToTrash(state, [aboutTxt.id]).error);
-  assert.ok(createFolder(state, SYSTEM_IDS.PROJECTS, "Injected").error);
-  assert.ok(createFile(state, SYSTEM_IDS.ABOUT, { name: "evil.txt", content: "x" }).error);
+
+  // Structural OS roots remain closed to visitor file creation
+  assert.ok(createFolder(state, SYSTEM_IDS.APPLICATIONS, "Injected").error);
+  assert.ok(createFile(state, SYSTEM_IDS.ROOT, { name: "evil.txt", content: "x" }).error);
+
+  // Visitors CAN create simulated local folders/files in portfolio folders (Projects/About) without altering CMS files
+  const simFolder = createFolder(state, SYSTEM_IDS.PROJECTS, "Visitor Sandbox Folder");
+  assert.ok(!simFolder.error);
+  assert.equal(simFolder.node.origin, "visitor");
+  const simFile = createFile(simFolder.state, SYSTEM_IDS.ABOUT, { name: "visitor-note.txt", content: "local" });
+  assert.ok(!simFile.error);
+  assert.equal(simFile.node.origin, "visitor");
 
   // Copying a read-only portfolio file into Documents creates a visitor-owned editable copy
   const copied = copyNodesToFolder(state, [aboutTxt.id], SYSTEM_IDS.DOCUMENTS);
@@ -523,4 +536,136 @@ test("Locked Folder: hides documents.pdf until unlocked with 2Quick4u!, then re-
     Object.values(useFinderStore.getState().nodes).some((n) => n.name === "documents.pdf"),
     false
   );
+});
+
+test("Visitor Sandbox Mode: drop into locked/portfolio folders stays strictly local with zero API calls", async () => {
+  const storageA = createMemoryFinderStorage();
+  const storageB = createMemoryFinderStorage();
+  setFinderStorageBackend(storageA);
+
+  let fetchCalls = 0;
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("Visitor sandbox must never invoke backend APIs");
+  };
+
+  try {
+    useFinderStore.setState({
+      hydrated: false,
+      hydrating: false,
+      adminSession: {
+        checked: true,
+        loading: false,
+        authenticated: false,
+        user: null,
+        explicitUnlockedCmsIds: [],
+        effectiveUnlockedCmsIds: [],
+        unlockedVfsIds: ["sys-projects"], // Spoofed frontend unlock flag must NOT grant admin writes
+        explicitUnlockedVfsIds: [],
+      },
+    });
+    await useFinderStore.getState().hydrate({ storage: storageA });
+    const store = useFinderStore.getState();
+    store.ensureWindowSession("finder", SYSTEM_IDS.PROJECTS);
+
+    // Operation mode must remain visitor-sandbox even with spoofed unlockedVfsIds when !authenticated
+    assert.equal(
+      getFolderOperationMode(store.nodes, SYSTEM_IDS.PROJECTS, {
+        isAdminAuthenticated: false,
+        unlockedFolderIds: ["sys-projects"],
+      }),
+      "visitor-sandbox"
+    );
+
+    // 1. Visitor drops file into Locked Folder & Projects folder (no read-only error!)
+    const fileA = {
+      name: "visitor-idea.md",
+      size: 24,
+      type: "text/markdown",
+      async text() {
+        return "# Visitor Scratchpad";
+      },
+    };
+    const fileB = {
+      name: "secret-note.txt",
+      size: 16,
+      type: "text/plain",
+      async text() {
+        return "local-only note";
+      },
+    };
+
+    const upProjects = await store.uploadFiles("finder", [fileA], SYSTEM_IDS.PROJECTS);
+    assert.equal(upProjects.errors.length, 0);
+    assert.equal(upProjects.mode, "visitor");
+    assert.equal(upProjects.uploaded[0].origin, "visitor");
+
+    const upLocked = await store.uploadFiles("finder", [fileB], SYSTEM_IDS.LOCKED);
+    assert.equal(upLocked.errors.length, 0);
+    assert.equal(upLocked.mode, "visitor");
+    assert.equal(fetchCalls, 0);
+
+    // 2. Visitor moves visitor file from Projects to About Me, renames it, duplicates it, then trashes it
+    const moved = await store.moveItems("finder", [upProjects.uploaded[0].id], SYSTEM_IDS.ABOUT);
+    assert.equal(moved.movedIds.length, 1);
+    assert.equal(useFinderStore.getState().nodes[upProjects.uploaded[0].id].parentId, SYSTEM_IDS.ABOUT);
+
+    const renamed = await store.commitRename(upProjects.uploaded[0].id, "renamed-idea.md");
+    assert.equal(renamed.node.name, "renamed-idea.md");
+
+    // 3. Duplicate filename triggers Visitor Conflict Dialog -> Replace replaces visitor file cleanly
+    const dupRes = await store.uploadFiles("finder", [
+      {
+        name: "renamed-idea.md",
+        size: 14,
+        type: "text/markdown",
+        async text() {
+          return "updated body";
+        },
+      },
+    ], SYSTEM_IDS.ABOUT);
+    assert.equal(dupRes.uploaded.length, 0);
+    assert.ok(useFinderStore.getState().conflictDialog);
+    await useFinderStore.getState().resolveConflict("replace");
+    const aboutChildren = getChildren(useFinderStore.getState().nodes, SYSTEM_IDS.ABOUT);
+    const replacedNode = aboutChildren.find((n) => n.name === "renamed-idea.md");
+    assert.ok(replacedNode);
+    assert.equal(replacedNode.content, "updated body");
+
+    // 4. Visitor refreshes (rehydrate from storageA) -> visitor files persist locally
+    useFinderStore.setState({ nodes: {}, hydrated: false, hydrating: false });
+    await useFinderStore.getState().hydrate({ storage: storageA });
+    assert.ok(
+      getChildren(useFinderStore.getState().nodes, SYSTEM_IDS.ABOUT).some((n) => n.name === "renamed-idea.md")
+    );
+
+    // 5. Another visitor (storageB) has zero access to Visitor A's sandbox data
+    useFinderStore.setState({ nodes: {}, hydrated: false, hydrating: false });
+    await useFinderStore.getState().hydrate({ storage: storageB });
+    assert.equal(
+      getChildren(useFinderStore.getState().nodes, SYSTEM_IDS.ABOUT).some((n) => n.name === "renamed-idea.md"),
+      false
+    );
+    assert.equal(fetchCalls, 0);
+
+    // 6. Drop-target validation blocks self/descendant/mixed/locked CMS moves cleanly
+    const docId = Object.values(useFinderStore.getState().nodes).find((n) => n.name === "about-sourav.txt")?.id;
+    assert.equal(
+      canAcceptDropTarget(useFinderStore.getState().nodes, SYSTEM_IDS.DOCUMENTS, {
+        dragNodeIds: [docId],
+        isAdminAuthenticated: false,
+      }).allowed,
+      false
+    );
+    assert.equal(
+      canAcceptDropTarget(useFinderStore.getState().nodes, SYSTEM_IDS.TRASH, {
+        isExternalFiles: true,
+      }).allowed,
+      false
+    );
+    assert.equal(canFolderReceiveVisitorItems(useFinderStore.getState().nodes, SYSTEM_IDS.LOCKED), true);
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });

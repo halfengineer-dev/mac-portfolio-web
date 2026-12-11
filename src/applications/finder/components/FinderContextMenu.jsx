@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { useOutsideClick } from "../../../hooks/useOutsideClick.js";
-import { isInTrash } from "../engine/vfsEngine.js";
+import { canFolderReceiveVisitorItems, getFolderOperationMode, isInTrash } from "../engine/vfsEngine.js";
 import { useFinderStore } from "../store/finderStore.js";
 import { BUILTIN_TAGS, FINDER_SORT_FIELDS, SYSTEM_IDS } from "../types/finderTypes.js";
 
@@ -20,10 +20,14 @@ export default function FinderContextMenu({
   const customTags = useFinderStore((s) => s.customTags);
   const clipboard = useFinderStore((s) => s.clipboard);
   const preferences = useFinderStore((s) => s.preferences);
+  const adminSession = useFinderStore((s) => s.adminSession);
   const activeTab = useFinderStore((s) => s.getActiveTab(windowId));
 
   const createTab = useFinderStore((s) => s.createTab);
   const startRename = useFinderStore((s) => s.startRename);
+  const unlockFolderAsAdmin = useFinderStore((s) => s.unlockFolderAsAdmin);
+  const lockFolderAsAdmin = useFinderStore((s) => s.lockFolderAsAdmin);
+  const navigateTo = useFinderStore((s) => s.navigateTo);
   const duplicateSelection = useFinderStore((s) => s.duplicateSelection);
   const copySelection = useFinderStore((s) => s.copySelection);
   const cutSelection = useFinderStore((s) => s.cutSelection);
@@ -127,7 +131,11 @@ export default function FinderContextMenu({
 
   if (menu.kind === "empty") {
     const folder = nodes[menu.folderId];
-    const canWriteHere = Boolean(folder?.type === "folder" && folder?.allowVisitorChildren && !isInTrash(nodes, folder.id));
+    const opMode = getFolderOperationMode(nodes, folder?.id, {
+      isAdminAuthenticated: adminSession.authenticated,
+      unlockedFolderIds: adminSession.unlockedVfsIds,
+    });
+    const canWriteHere = Boolean(folder?.type === "folder" && opMode !== "system-locked");
 
     return (
       <div
@@ -287,7 +295,31 @@ export default function FinderContextMenu({
   const isMulti = selectedIds.length > 1;
   const inTrash = isInTrash(nodes, item.id);
   const allVisitor = selectedIds.every((id) => nodes[id]?.origin === "visitor" && !nodes[id]?.isReadOnly);
-  const parentAllowCopy = Boolean(nodes[item.parentId]?.allowVisitorChildren);
+  const allAdminEditableCms = selectedIds.every((id) => {
+    const n = nodes[id];
+    if (!n || n.origin !== "cms" || !n.cmsMeta?.cmsId || !adminSession.authenticated) return false;
+    return n.type === "file"
+      ? adminSession.unlockedVfsIds.includes(n.parentId)
+      : adminSession.unlockedVfsIds.includes(n.parentId) || adminSession.unlockedVfsIds.includes(n.id);
+  });
+  const canDeleteAdminCms = selectedIds.every((id) => {
+    const n = nodes[id];
+    return Boolean(
+      n &&
+        n.origin === "cms" &&
+        n.cmsMeta?.cmsId &&
+        adminSession.authenticated &&
+        adminSession.unlockedVfsIds.includes(n.parentId)
+    );
+  });
+  const canRenameItem = !isMulti && (allVisitor || allAdminEditableCms);
+  const isCmsAdminFolder =
+    !isMulti &&
+    item.type === "folder" &&
+    adminSession.authenticated &&
+    Boolean(item.cmsMeta?.cmsId);
+  const isCmsAdminFolderUnlocked = isCmsAdminFolder && adminSession.unlockedVfsIds.includes(item.id);
+  const parentAllowCopy = canFolderReceiveVisitorItems(nodes, item.parentId);
   const isFolder = item.type === "folder";
   const isFav = favorites.includes(item.id);
 
@@ -398,7 +430,7 @@ export default function FinderContextMenu({
 
           <div className="my-1 h-[1px] bg-[var(--os-separator)]" />
 
-          {!isMulti && allVisitor && (
+          {canRenameItem && (
             <button
               type="button"
               role="menuitem"
@@ -409,6 +441,25 @@ export default function FinderContextMenu({
               className="w-full text-left px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--accent-primary)] hover:text-white"
             >
               Rename
+            </button>
+          )}
+          {isCmsAdminFolder && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                if (isCmsAdminFolderUnlocked) {
+                  lockFolderAsAdmin(item.id);
+                } else if (item.isLocked) {
+                  navigateTo(windowId, item.id);
+                } else {
+                  unlockFolderAsAdmin(item.id);
+                }
+                onClose();
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--accent-primary)] hover:text-white"
+            >
+              {isCmsAdminFolderUnlocked ? "Lock Folder (Admin)" : "Unlock Folder for Admin Editing"}
             </button>
           )}
           {parentAllowCopy && (
@@ -469,6 +520,9 @@ export default function FinderContextMenu({
                     { id: SYSTEM_IDS.DESKTOP, label: "Desktop" },
                     { id: SYSTEM_IDS.DOCUMENTS, label: "Documents" },
                     { id: SYSTEM_IDS.DOWNLOADS, label: "Downloads" },
+                    { id: SYSTEM_IDS.PROJECTS, label: "Projects" },
+                    { id: SYSTEM_IDS.ABOUT, label: "About Me" },
+                    { id: SYSTEM_IDS.RESUME, label: "Resume" },
                   ].map((dest) => (
                     <button
                       key={dest.id}
@@ -570,7 +624,7 @@ export default function FinderContextMenu({
             Get Info
           </button>
 
-          {allVisitor && (
+          {(allVisitor || canDeleteAdminCms) && (
             <button
               type="button"
               role="menuitem"
@@ -580,7 +634,7 @@ export default function FinderContextMenu({
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-[7px] text-rose-500 hover:bg-rose-500 hover:text-white"
             >
-              Move to Trash
+              {canDeleteAdminCms ? "Delete from Production..." : "Move to Trash"}
             </button>
           )}
         </>

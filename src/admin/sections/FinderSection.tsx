@@ -347,14 +347,14 @@ export default function FinderSection({
         ref={uploadInputRef}
         type="file"
         multiple
-        accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.txt,.md,.json"
+        accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.avif,.svg,.mp4,.mov,.webm,.mp3,.m4a,.wav,.ogg,.aac,.flac,.txt,.md,.json"
         className="hidden"
         onChange={(e) => handleUploadFiles(e.target.files)}
       />
 
       <AdminCard
         title="Finder & Locked Folder Manager"
-        subtitle="Manage folders, Locked Folder protected files, PDFs, images, and TXT/Markdown/JSON documents"
+        subtitle="Manage folders, Locked Folder protected files, PDFs, images, videos, audio, and TXT/Markdown/JSON documents"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {lockedFolderObj && (

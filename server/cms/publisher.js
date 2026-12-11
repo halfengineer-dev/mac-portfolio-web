@@ -153,7 +153,7 @@ export function mapFinderDocumentForPayload(d, { isPublished = true, activeResum
     const fileEndpoint = `/api/public/finder/locked/file/${encodeURIComponent(d.id)}${tokenSuffix}`;
     if (d.file_type === "img") {
       imageUrl = fileEndpoint;
-    } else if (d.file_type === "pdf") {
+    } else if (d.file_type === "pdf" || d.file_type === "audio" || d.file_type === "video") {
       href = fileEndpoint;
     }
   }
@@ -169,6 +169,10 @@ export function mapFinderDocumentForPayload(d, { isPublished = true, activeResum
         ? "/images/pdf.png"
         : d.file_type === "img"
         ? "/images/image.png"
+        : d.file_type === "audio"
+        ? "/images/music.png"
+        : d.file_type === "video"
+        ? "/images/video.png"
         : d.file_type === "url"
         ? "/images/safari.png"
         : "/images/txt.png"),
@@ -184,10 +188,14 @@ export function mapFinderDocumentForPayload(d, { isPublished = true, activeResum
     imageUrl,
     fileSize: d.metadata_json?.fileSize || undefined,
     mimeType: d.mime_type || undefined,
+    mediaAssetId: d.media_asset_id || undefined,
+    sourceType: d.source_type || "system",
+    storageProvider: d.storage_provider || "local",
     position: d.metadata_json?.position || undefined,
     status: d.status,
     visible: Boolean(d.visible),
     displayOrder: d.display_order,
+    createdAt: d.created_at || undefined,
     updatedAt: d.updated_at,
   };
 }
@@ -246,6 +254,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       locationType: f.location_type,
       projectId: f.project_id,
       isLocked,
+      allowAdminEdit: f.allow_admin_edit !== false,
       lockedCount: isLocked ? lockedCountByFolder.get(f.id) || 0 : undefined,
       displayOrder: f.display_order,
       children: isPublished && isLocked ? [] : (docsByFolder.get(f.id) || []).sort((a, b) => a.displayOrder - b.displayOrder),
@@ -276,6 +285,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       kind: "folder",
       isSystem: Boolean(root.is_system),
       isLocked,
+      allowAdminEdit: root.allow_admin_edit !== false,
       lockedCount: isLocked ? lockedCountByFolder.get(root.id) || 0 : undefined,
       children: isPublished && isLocked ? [] : [...subFolders, ...directFiles],
     };
@@ -294,6 +304,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       visible: Boolean(f.visible),
       isSystem: Boolean(f.is_system),
       isLocked: Boolean(f.is_locked || lockedFolderIds.has(f.id)),
+      allowAdminEdit: f.allow_admin_edit !== false,
       projectId: f.project_id,
     })),
     documents: exposedDocs.map((d) => ({
@@ -312,6 +323,9 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       mimeType: d.mime_type,
       fileSize: d.metadata_json?.fileSize || undefined,
       hasStoredFile: Boolean(d.storage_key),
+      mediaAssetId: d.media_asset_id || undefined,
+      sourceType: d.source_type || "system",
+      storageProvider: d.storage_provider || "local",
       previewUrl:
         !isPublished && d.storage_key
           ? `/api/admin/finder/documents/${encodeURIComponent(d.id)}/file`
@@ -319,6 +333,7 @@ function buildFinderLocations(folders, docs, { mode, activeResume }) {
       displayOrder: d.display_order,
       visible: Boolean(d.visible),
       status: d.status,
+      createdAt: d.created_at || undefined,
       updatedAt: d.updated_at,
     })),
   };
@@ -669,13 +684,18 @@ export async function getPublishedPortfolio(db) {
 
   let result;
   if (latestSnap) {
-    const activeResumeRow = await queryOne(
-      db,
-      `SELECT id, original_filename, display_name, version_label, mime_type, file_size, public_url, notes, state, created_at, updated_at
-       FROM resumes
-       WHERE is_active = TRUE AND state = 'published'
-       LIMIT 1`
-    );
+    const [activeResumeRow, liveFolderRows, liveDocRows, rawLockedFolderConfig] = await Promise.all([
+      queryOne(
+        db,
+        `SELECT id, original_filename, display_name, version_label, mime_type, file_size, public_url, notes, state, created_at, updated_at
+         FROM resumes
+         WHERE is_active = TRUE AND state = 'published'
+         LIMIT 1`
+      ),
+      queryAll(db, "SELECT * FROM finder_folders ORDER BY display_order ASC"),
+      queryAll(db, "SELECT * FROM finder_documents ORDER BY display_order ASC"),
+      getKv(db, "locked_folder_config", null),
+    ]);
     const liveActiveResume = activeResumeRow
       ? {
           id: activeResumeRow.id,
@@ -684,7 +704,7 @@ export async function getPublishedPortfolio(db) {
           versionLabel: activeResumeRow.version_label,
           mimeType: activeResumeRow.mime_type,
           fileSize: Number(activeResumeRow.file_size),
-          publicUrl: activeResumeRow.public_url,
+          publicUrl: "/api/public/resume/file",
           notes: activeResumeRow.notes,
           state: activeResumeRow.state,
           createdAt: activeResumeRow.created_at,
@@ -692,12 +712,27 @@ export async function getPublishedPortfolio(db) {
         }
       : latestSnap.payload_json?.activeResume || null;
 
+    const liveFinder =
+      liveFolderRows.length > 0
+        ? buildFinderLocations(liveFolderRows, liveDocRows, {
+            mode: "published",
+            activeResume: liveActiveResume,
+          })
+        : latestSnap.payload_json?.finder;
+
     const normalizedSnapMoments = normalizePortfolioMomentsConfig(
       latestSnap.payload_json?.portfolioMoments
     );
     result = {
       ...latestSnap.payload_json,
       activeResume: liveActiveResume,
+      finder: liveFinder,
+      lockedFolder: rawLockedFolderConfig
+        ? {
+            enabled: rawLockedFolderConfig.enabled !== false,
+            hint: rawLockedFolderConfig.hint || "",
+          }
+        : latestSnap.payload_json?.lockedFolder || { enabled: true, hint: "" },
       recruiterMode: normalizeRecruiterModeConfig(latestSnap.payload_json?.recruiterMode, {
         profile: latestSnap.payload_json?.profile,
         aboutMeta: latestSnap.payload_json?.about?.meta,

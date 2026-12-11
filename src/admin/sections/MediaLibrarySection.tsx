@@ -151,6 +151,8 @@ export default function MediaLibrarySection({
             className={`${inputClass} w-44`}
           >
             <option value="all">All Categories</option>
+            <option value="finder">Finder Uploads</option>
+            <option value="locked">Locked Folder</option>
             <option value="general">General Images</option>
             <option value="projects">Projects</option>
             <option value="wallpaper">Wallpapers</option>
@@ -187,9 +189,15 @@ export default function MediaLibrarySection({
                 <div className="aspect-[16/10] bg-black/10 flex items-center justify-center overflow-hidden relative">
                   {asset.mime_type.startsWith("image/") ? (
                     <img
-                      src={asset.public_url}
+                      src={asset.finderDocumentId ? `/api/admin/finder/documents/${encodeURIComponent(asset.finderDocumentId)}/file` : asset.public_url}
                       alt={asset.alt_text || asset.display_label}
                       className="w-full h-full object-cover"
+                    />
+                  ) : asset.mime_type.startsWith("video/") ? (
+                    <video
+                      src={asset.finderDocumentId ? `/api/admin/finder/documents/${encodeURIComponent(asset.finderDocumentId)}/file` : asset.public_url}
+                      className="w-full h-full object-cover"
+                      muted
                     />
                   ) : (
                     <ImageIcon className="w-8 h-8 opacity-40" />

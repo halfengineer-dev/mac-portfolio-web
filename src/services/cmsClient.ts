@@ -74,9 +74,15 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const err = new Error(String(data.error || `Request failed (${res.status})`)) as Error & {
       statusCode?: number;
+      code?: string;
+      existingId?: string;
+      existingName?: string;
       references?: string[];
     };
     err.statusCode = res.status;
+    if (typeof data.code === "string") err.code = data.code;
+    if (typeof data.existingId === "string") err.existingId = data.existingId;
+    if (typeof data.existingName === "string") err.existingName = data.existingName;
     if (Array.isArray(data.references)) {
       err.references = data.references as string[];
     }
@@ -115,7 +121,17 @@ export function uploadWithProgress<T>(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data as T);
       } else {
-        reject(new Error(String(data.error || `Upload failed (${xhr.status})`)));
+        const err = new Error(String(data.error || `Upload failed (${xhr.status})`)) as Error & {
+          statusCode?: number;
+          code?: string;
+          existingId?: string;
+          existingName?: string;
+        };
+        err.statusCode = xhr.status;
+        if (typeof data.code === "string") err.code = data.code;
+        if (typeof data.existingId === "string") err.existingId = data.existingId;
+        if (typeof data.existingName === "string") err.existingName = data.existingName;
+        reject(err);
       }
     };
 
@@ -380,6 +396,64 @@ export const adminApi = {
       "/api/admin/finder/locked/settings",
       { method: "PUT", body: JSON.stringify(payload) }
     ),
+
+  // Interactive Admin Finder Workspace (enforces server-side folder unlock & CSRF)
+  fetchFinderPermissions: () =>
+    apiFetch<{
+      authenticated: boolean;
+      explicitUnlockedIds: string[];
+      effectiveUnlockedIds: string[];
+    }>("/api/admin/finder/permissions"),
+  adminUnlockFinderFolder: (folderId: string, password?: string) =>
+    apiFetch<{
+      folder: FinderFolder;
+      permissions: { explicitUnlockedIds: string[]; effectiveUnlockedIds: string[] };
+      lockedFolder?: { ok: boolean; unlockToken: string; expiresAt: string; documents: FinderDocument[] } | null;
+    }>(`/api/admin/finder/folders/${encodeURIComponent(folderId)}/admin-unlock`, {
+      method: "POST",
+      body: JSON.stringify(password ? { password } : {}),
+    }),
+  adminLockFinderFolder: (folderId: string) =>
+    apiFetch<{
+      folderId: string;
+      permissions: { explicitUnlockedIds: string[]; effectiveUnlockedIds: string[] };
+    }>(`/api/admin/finder/folders/${encodeURIComponent(folderId)}/admin-lock`, {
+      method: "POST",
+      body: "{}",
+    }),
+  workspaceCreateFolder: (payload: { name: string; parentId: string }) =>
+    apiFetch<{ folder: FinderFolder }>("/api/admin/finder/workspace/folders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  workspaceUploadFile: (formData: FormData, onProgress?: (pct: number) => void) =>
+    uploadWithProgress<{ document: FinderDocument }>(
+      "/api/admin/finder/workspace/upload",
+      formData,
+      onProgress
+    ),
+  workspaceMoveItems: (payload: {
+    itemIds: string[];
+    targetFolderId: string;
+    conflictMode?: "ask" | "replace" | "keepBoth";
+  }) =>
+    apiFetch<{ movedItems: Array<{ type: string; item: unknown }>; targetFolderId: string }>(
+      "/api/admin/finder/workspace/move",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  workspaceRenameItem: (payload: { itemId: string; name: string }) =>
+    apiFetch<{ type: string; item: unknown }>("/api/admin/finder/workspace/rename", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  workspaceDeleteItems: (itemIds: string[]) =>
+    apiFetch<{ deleted: Array<{ type: string; id: string }> }>("/api/admin/finder/workspace/delete", {
+      method: "POST",
+      body: JSON.stringify({ itemIds }),
+    }),
 
   uploadWallpaper: (formData: FormData, onProgress?: (pct: number) => void) =>
     uploadWithProgress<{ wallpaper: WallpaperItem; extractedScenes: unknown[] }>(

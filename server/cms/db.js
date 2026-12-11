@@ -172,10 +172,26 @@ CREATE TABLE IF NOT EXISTS finder_folders (
   visible BOOLEAN NOT NULL DEFAULT TRUE,
   is_system BOOLEAN NOT NULL DEFAULT FALSE,
   is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+  allow_admin_edit BOOLEAN NOT NULL DEFAULT TRUE,
   project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+  created_by TEXT,
+  updated_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE finder_folders ADD COLUMN IF NOT EXISTS is_locked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE finder_folders ADD COLUMN IF NOT EXISTS allow_admin_edit BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE finder_folders ADD COLUMN IF NOT EXISTS created_by TEXT;
+ALTER TABLE finder_folders ADD COLUMN IF NOT EXISTS updated_by TEXT;
+ALTER TABLE finder_folders ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE TABLE IF NOT EXISTS admin_folder_unlocks (
+  session_id TEXT NOT NULL REFERENCES admin_sessions(id) ON DELETE CASCADE,
+  folder_id TEXT NOT NULL REFERENCES finder_folders(id) ON DELETE CASCADE,
+  unlocked_by TEXT,
+  unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (session_id, folder_id)
+);
 
 CREATE TABLE IF NOT EXISTS finder_documents (
   id TEXT PRIMARY KEY,
@@ -188,15 +204,27 @@ CREATE TABLE IF NOT EXISTS finder_documents (
   published_content TEXT NOT NULL DEFAULT '',
   mime_type TEXT NOT NULL DEFAULT 'text/plain',
   storage_key TEXT,
+  storage_provider TEXT NOT NULL DEFAULT 'local',
+  media_asset_id TEXT,
   url_href TEXT,
   internal_url TEXT,
   image_url TEXT,
+  source_type TEXT NOT NULL DEFAULT 'system',
+  created_by TEXT,
+  updated_by TEXT,
   metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
   display_order INTEGER NOT NULL DEFAULT 0,
   visible BOOLEAN NOT NULL DEFAULT TRUE,
   status TEXT NOT NULL DEFAULT 'published',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS media_asset_id TEXT;
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT 'system';
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS created_by TEXT;
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS updated_by TEXT;
+ALTER TABLE finder_documents ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE TABLE IF NOT EXISTS wallpapers (
   id TEXT PRIMARY KEY,

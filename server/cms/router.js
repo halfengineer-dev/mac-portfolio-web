@@ -1,7 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { SUPPORTED_AUDIO_MIME, SUPPORTED_DOC_MIME, SUPPORTED_IMAGE_MIME, getCmsConfig } from "./config.js";
+import {
+  SUPPORTED_AUDIO_MIME,
+  SUPPORTED_DOC_MIME,
+  SUPPORTED_IMAGE_MIME,
+  SUPPORTED_VIDEO_MIME,
+  getCmsConfig,
+} from "./config.js";
 import {
   authenticateAdminRequest,
   changeAdminPassword,
@@ -34,10 +40,12 @@ import { seedCmsIfNeeded } from "./seed.js";
 import {
   archiveResume,
   createContactSubmission,
+  createFinderFolder,
   deleteContactSubmission,
   deleteEducation,
   deleteExperience,
   deleteFinderDocument,
+  deleteFinderItem,
   deleteMediaAsset,
   deleteMusicPlaylist,
   deleteMusicTrack,
@@ -48,14 +56,20 @@ import {
   deleteSocialLink,
   deleteWallpaper,
   duplicateFinderDocument,
+  getAdminFinderPermissions,
   getAnalyticsSummary,
   getPortfolioMomentsAnalytics,
   listContactSubmissions,
   listMediaAssetsWithUsage,
+  lockFolderForAdminSession,
+  moveFinderItems,
   recordAnalyticsEvent,
+  renameFinderItem,
   reorderTable,
   restoreContentVersion,
   setActiveResume,
+  unlockFolderForAdminSession,
+  unlockLockedFolder,
   updateAbout,
   updateContactSubmissionStatus,
   updateDockApplications,
@@ -68,7 +82,6 @@ import {
   updateProfile,
   updateRecruiterMode,
   updateWallpaperAndScenes,
-  unlockLockedFolder,
   uploadFinderDocument,
   uploadMediaAsset,
   uploadMusicTrack,
@@ -83,7 +96,6 @@ import {
   upsertSkill,
   upsertSocialLink,
   verifyLockedFolderToken,
-  createFinderFolder,
 } from "./service.js";
 import { generateProfessionalProfilePdf } from "./profilePdf.js";
 import { readJsonBody, readMultipartBody, streamFileResponse } from "./storage.js";
@@ -131,6 +143,7 @@ function getMimeForExt(ext) {
   return (
     SUPPORTED_IMAGE_MIME.get(ext) ||
     SUPPORTED_AUDIO_MIME.get(ext) ||
+    SUPPORTED_VIDEO_MIME.get(ext) ||
     SUPPORTED_DOC_MIME.get(ext) ||
     "application/octet-stream"
   );
@@ -365,9 +378,9 @@ export function createCmsRequestHandler(options = {}) {
             `SELECT d.*, f.is_locked
              FROM finder_documents d
              JOIN finder_folders f ON f.id = d.folder_id
-             WHERE d.id = $1 AND f.is_locked = TRUE AND (d.visible = TRUE AND d.status = 'published')
+             WHERE d.id = $1 AND f.is_locked = TRUE AND ($2::boolean = TRUE OR (d.visible = TRUE AND d.status = 'published'))
              LIMIT 1`,
-            [docId]
+            [docId, Boolean(adminAuth)]
           );
           if (!docRow || !docRow.storage_key) {
             sendJson(res, 404, { error: "Locked file not found." });
@@ -749,10 +762,150 @@ export function createCmsRequestHandler(options = {}) {
           return;
         }
 
-        // Finder Folders & Documents
+        // Finder Folders & Documents (+ Interactive Admin Workspace Permissions & Operations)
+        if (pathname === "/api/admin/finder/permissions" && method === "GET") {
+          const permissions = await getAdminFinderPermissions(db, auth.session.id);
+          sendJson(res, 200, { authenticated: true, ...permissions });
+          return;
+        }
+        const folderAdminUnlockMatch = pathname.match(/^\/api\/admin\/finder\/folders\/([^/]+)\/admin-unlock$/);
+        if (folderAdminUnlockMatch && method === "POST") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const result = await unlockFolderForAdminSession(
+            db,
+            auth.session.id,
+            folderAdminUnlockMatch[1],
+            { password: body.password },
+            auth.user,
+            ctx
+          );
+          const headers = {};
+          if (result.lockedFolder?.unlockToken) {
+            const isHttps =
+              req.headers?.["x-forwarded-proto"] === "https" || Boolean(req.socket?.encrypted);
+            const cookieParts = [
+              `sd_locked_token=${encodeURIComponent(result.lockedFolder.unlockToken)}`,
+              "Path=/api/public/finder/locked",
+              "HttpOnly",
+              "SameSite=Lax",
+              "Max-Age=1800",
+            ];
+            if (isHttps) cookieParts.push("Secure");
+            headers["Set-Cookie"] = cookieParts.join("; ");
+          }
+          sendJson(res, 200, result, headers);
+          return;
+        }
+        const folderAdminLockMatch = pathname.match(/^\/api\/admin\/finder\/folders\/([^/]+)\/admin-lock$/);
+        if (folderAdminLockMatch && method === "POST") {
+          const result = await lockFolderForAdminSession(
+            db,
+            auth.session.id,
+            folderAdminLockMatch[1],
+            auth.user,
+            ctx
+          );
+          sendJson(res, 200, result);
+          return;
+        }
+        if (pathname === "/api/admin/finder/workspace/folders" && method === "POST") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const folder = await createFinderFolder(
+            db,
+            { ...body, requireUnlock: true },
+            auth.user,
+            { ...ctx, sessionId: auth.session.id }
+          );
+          sendJson(res, 201, { folder });
+          return;
+        }
+        if (pathname === "/api/admin/finder/workspace/upload" && method === "POST") {
+          const maxMultipart =
+            Math.max(
+              config.limits.videoBytes || 0,
+              config.limits.audioBytes || 0,
+              config.limits.imageBytes || 0,
+              config.limits.finderPdfBytes || config.limits.resumeBytes || 0
+            ) +
+            256 * 1024;
+          const { fields, files } = await readMultipartBody(req, maxMultipart);
+          const file = files[0];
+          if (!file) throw Object.assign(new Error("No file uploaded."), { statusCode: 400 });
+          const doc = await uploadFinderDocument(
+            db,
+            config,
+            {
+              file,
+              folderId: fields.folderId,
+              name: fields.name,
+              subtitle: fields.subtitle,
+              visible: fields.visible !== "false",
+              publishNow: fields.publishNow !== "false",
+              conflictMode: fields.conflictMode || "ask",
+              requireUnlock: true,
+            },
+            auth.user,
+            { ...ctx, sessionId: auth.session.id }
+          );
+          sendJson(res, 201, { document: doc });
+          return;
+        }
+        if (pathname === "/api/admin/finder/workspace/move" && method === "POST") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const result = await moveFinderItems(
+            db,
+            {
+              itemIds: body.itemIds || [],
+              targetFolderId: body.targetFolderId,
+              conflictMode: body.conflictMode || "ask",
+              requireUnlock: true,
+            },
+            auth.user,
+            { ...ctx, sessionId: auth.session.id }
+          );
+          sendJson(res, 200, result);
+          return;
+        }
+        if (pathname === "/api/admin/finder/workspace/rename" && method === "POST") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const result = await renameFinderItem(
+            db,
+            {
+              itemId: body.itemId,
+              name: body.name,
+              requireUnlock: true,
+            },
+            auth.user,
+            { ...ctx, sessionId: auth.session.id }
+          );
+          sendJson(res, 200, result);
+          return;
+        }
+        if (pathname === "/api/admin/finder/workspace/delete" && method === "POST") {
+          const body = await readJsonBody(req, config.limits.jsonBytes);
+          const itemIds = Array.isArray(body.itemIds) ? body.itemIds : body.itemId ? [body.itemId] : [];
+          const results = [];
+          for (const itemId of itemIds) {
+            results.push(
+              await deleteFinderItem(
+                db,
+                config,
+                { itemId, requireUnlock: true },
+                auth.user,
+                { ...ctx, sessionId: auth.session.id }
+              )
+            );
+          }
+          sendJson(res, 200, { deleted: results });
+          return;
+        }
+
         if (pathname === "/api/admin/finder/folders" && method === "POST") {
           const body = await readJsonBody(req, config.limits.jsonBytes);
-          const folder = await createFinderFolder(db, body, auth.user, ctx);
+          const folder = await createFinderFolder(db, body, auth.user, {
+            ...ctx,
+            sessionId: auth.session.id,
+          });
           sendJson(res, 201, { folder });
           return;
         }
@@ -772,7 +925,13 @@ export function createCmsRequestHandler(options = {}) {
         if (pathname === "/api/admin/finder/documents/upload" && method === "POST") {
           const { fields, files } = await readMultipartBody(
             req,
-            Math.max(config.limits.imageBytes, config.limits.finderPdfBytes || config.limits.resumeBytes) + 256 * 1024
+            Math.max(
+              config.limits.videoBytes || 0,
+              config.limits.audioBytes || 0,
+              config.limits.imageBytes || 0,
+              config.limits.finderPdfBytes || config.limits.resumeBytes || 0
+            ) +
+              256 * 1024
           );
           const file = files[0];
           if (!file) throw Object.assign(new Error("No file uploaded."), { statusCode: 400 });
@@ -786,9 +945,10 @@ export function createCmsRequestHandler(options = {}) {
               subtitle: fields.subtitle,
               visible: fields.visible !== "false",
               publishNow: fields.publishNow !== "false",
+              conflictMode: fields.conflictMode || "keepBoth",
             },
             auth.user,
-            ctx
+            { ...ctx, sessionId: auth.session.id }
           );
           sendJson(res, 201, { document: doc });
           return;
@@ -1054,7 +1214,11 @@ export function createCmsRequestHandler(options = {}) {
           return;
         }
         if (pathname === "/api/admin/media/upload" && method === "POST") {
-          const { fields, files } = await readMultipartBody(req, config.limits.imageBytes + 256 * 1024);
+          const { fields, files } = await readMultipartBody(
+            req,
+            Math.max(config.limits.videoBytes || 0, config.limits.audioBytes || 0, config.limits.imageBytes || 0) +
+              256 * 1024
+          );
           const file = files[0];
           if (!file) throw Object.assign(new Error("No media file uploaded."), { statusCode: 400 });
           const asset = await uploadMediaAsset(

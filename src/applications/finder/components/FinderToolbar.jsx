@@ -14,6 +14,7 @@ import {
   Layers,
   LayoutGrid,
   List,
+  Lock,
   Menu,
   MoreHorizontal,
   PanelLeft,
@@ -22,13 +23,14 @@ import {
   Share,
   Star,
   Tag,
+  Unlock,
   Upload,
   X,
 } from "lucide-react";
 import { useWindowFrameControls } from "../../../components/windows/windowControlsContext.js";
 import { useOutsideClick } from "../../../hooks/useOutsideClick.js";
 import { useDesktopStore } from "../../../store/desktopStore.js";
-import { getVirtualPath } from "../engine/vfsEngine.js";
+import { getFolderOperationMode, getVirtualPath } from "../engine/vfsEngine.js";
 import { useFinderStore } from "../store/finderStore.js";
 import {
   BUILTIN_TAGS,
@@ -70,6 +72,9 @@ export default function FinderToolbar({
   const customTags = useFinderStore((s) => s.customTags);
   const preferences = useFinderStore((s) => s.preferences);
   const recentSearches = useFinderStore((s) => s.recentSearches);
+  const adminSession = useFinderStore((s) => s.adminSession);
+  const unlockFolderAsAdmin = useFinderStore((s) => s.unlockFolderAsAdmin);
+  const lockFolderAsAdmin = useFinderStore((s) => s.lockFolderAsAdmin);
 
   const goBack = useFinderStore((s) => s.goBack);
   const goForward = useFinderStore((s) => s.goForward);
@@ -125,7 +130,13 @@ export default function FinderToolbar({
   const canGoBack = (tab?.historyIndex || 0) > 0;
   const canGoForward = (tab?.historyIndex || 0) < (tab?.history?.length || 1) - 1;
   const currentNode = nodes[tab?.locationId];
-  const canWriteHere = Boolean(currentNode?.type === "folder" && currentNode?.allowVisitorChildren);
+  const folderMode = getFolderOperationMode(nodes, currentNode?.id, {
+    isAdminAuthenticated: adminSession.authenticated,
+    unlockedFolderIds: adminSession.unlockedVfsIds,
+  });
+  const canWriteHere = Boolean(currentNode?.type === "folder" && folderMode !== "system-locked");
+  const isAdminCmsFolder = Boolean(adminSession.authenticated && currentNode?.cmsMeta?.cmsId);
+  const isAdminFolderUnlocked = folderMode === "admin-unlocked";
   const title = getLocationTitle(nodes, tab?.locationId);
   const selectedIds = tab?.selectedIds || [];
   const allTags = [...BUILTIN_TAGS, ...(customTags || [])];
@@ -631,6 +642,37 @@ export default function FinderToolbar({
             </div>
           )}
         </div>
+
+        {/* Admin Folder Lock/Unlock Pill */}
+        {isAdminCmsFolder && (
+          <button
+            type="button"
+            title={
+              isAdminFolderUnlocked
+                ? "Admin Mode active: drag-and-drop & edits save to production. Click to lock."
+                : "Click to unlock this folder for persistent Admin edits"
+            }
+            onClick={() => {
+              if (isAdminFolderUnlocked) {
+                lockFolderAsAdmin(currentNode.id);
+              } else if (!currentNode.isLocked) {
+                unlockFolderAsAdmin(currentNode.id);
+              }
+            }}
+            className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[7px] text-[11px] font-medium transition-colors ${
+              isAdminFolderUnlocked
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
+                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
+            }`}
+          >
+            {isAdminFolderUnlocked ? (
+              <Unlock className="w-3 h-3" />
+            ) : (
+              <Lock className="w-3 h-3" />
+            )}
+            <span>{isAdminFolderUnlocked ? "Editable" : "Unlock Admin"}</span>
+          </button>
+        )}
 
         {/* More Actions */}
         <div className="relative">

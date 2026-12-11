@@ -9,6 +9,7 @@ import { FinderItemThumbnail } from "./FinderIcons.jsx";
 function InfoPanelWindow({ panel, index }) {
   const nodes = useFinderStore((s) => s.nodes);
   const customTags = useFinderStore((s) => s.customTags);
+  const adminSession = useFinderStore((s) => s.adminSession);
   const closeGetInfo = useFinderStore((s) => s.closeGetInfo);
   const commitRename = useFinderStore((s) => s.commitRename);
   const toggleTagOnNodes = useFinderStore((s) => s.toggleTagOnNodes);
@@ -21,7 +22,15 @@ function InfoPanelWindow({ panel, index }) {
 
   if (!node) return null;
 
-  const isVisitorEditable = node.origin === "visitor" && !node.isReadOnly && !node.isProtectedFolder;
+  const isAdminEditable = Boolean(
+    adminSession.authenticated &&
+      node.origin === "cms" &&
+      node.cmsMeta?.cmsId &&
+      (node.type === "folder"
+        ? adminSession.unlockedVfsIds.includes(node.id)
+        : adminSession.unlockedVfsIds.includes(node.parentId))
+  );
+  const isVisitorEditable = (node.origin === "visitor" && !node.isReadOnly && !node.isProtectedFolder) || isAdminEditable;
   const folderStats = node.type === "folder" ? computeFolderStats(nodes, node.id) : null;
   const allTags = [...BUILTIN_TAGS, ...(customTags || [])];
 
@@ -70,12 +79,20 @@ function InfoPanelWindow({ panel, index }) {
                 ? `${formatFileSize(folderStats?.totalSize || 0)} (${folderStats?.nestedCount || 0} items)`
                 : `${formatFileSize(node.size)}`}
             </div>
-            {node.isReadOnly && (
+            {node.origin === "visitor" ? (
+              <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300">
+                <span>Stored locally in this browser</span>
+              </div>
+            ) : isAdminEditable ? (
+              <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                <span>Admin · Editable (Production)</span>
+              </div>
+            ) : node.isReadOnly ? (
               <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-black/6 dark:bg-white/10 opacity-75">
                 <Lock className="w-2.5 h-2.5" />
-                <span>Portfolio-Managed (Read-Only)</span>
+                <span>Portfolio-Managed</span>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
 

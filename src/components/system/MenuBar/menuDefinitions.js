@@ -1,6 +1,7 @@
 import { APP_NAMES } from "../../../store/desktopStore";
 import { OWNER_PROFILE } from "../../../constants/systemData";
 import { useCalendarStore } from "../../../applications/calendar/store/calendarStore";
+import { canFolderReceiveVisitorItems } from "../../../applications/finder/engine/vfsEngine.js";
 import { useFinderStore } from "../../../applications/finder/store/finderStore.js";
 import { SYSTEM_IDS } from "../../../applications/finder/types/finderTypes.js";
 import { useMusicStore } from "../../../applications/music/store/musicStore";
@@ -101,7 +102,12 @@ export function getApplicationMenus(store) {
   const finderTab = finderState.getActiveTab(activeFinderWindowId);
   const finderCurrentFolder = finderTab ? finderState.nodes[finderTab.locationId] : null;
   const finderSelectedIds = finderTab?.selectedIds || [];
-  const finderCanWrite = Boolean(finderCurrentFolder?.allowVisitorChildren);
+  const finderCanWrite =
+    canFolderReceiveVisitorItems(finderState.nodes, finderCurrentFolder?.id) ||
+    Boolean(
+      finderState.adminSession?.authenticated &&
+        finderState.adminSession?.unlockedVfsIds?.includes(finderCurrentFolder?.id)
+    );
 
   const openWindowsList = Object.entries(store.windows).filter(
     ([, w]) => w.isOpen

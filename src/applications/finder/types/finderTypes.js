@@ -142,6 +142,7 @@ export const SAFE_UPLOAD_EXTENSIONS = new Set([
   "jpeg",
   "webp",
   "gif",
+  "avif",
   "svg",
   "mp3",
   "wav",
@@ -150,6 +151,8 @@ export const SAFE_UPLOAD_EXTENSIONS = new Set([
   "aac",
   "flac",
   "webm",
+  "mp4",
+  "mov",
 ]);
 
 export const SAFE_UPLOAD_MIME_PREFIXES = [
@@ -162,10 +165,23 @@ export const SAFE_UPLOAD_MIME_PREFIXES = [
   "image/jpeg",
   "image/webp",
   "image/gif",
+  "image/avif",
   "image/svg+xml",
   "audio/",
   "video/webm",
+  "video/mp4",
+  "video/quicktime",
 ];
 
-export const MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024; // 15 MB per file
+// System container directories where arbitrary visitor file drops are disallowed
+// (Dropping onto TRASH moves visitor items to Trash rather than creating new files directly)
+export const NON_VISITOR_SANDBOX_SYSTEM_IDS = new Set([
+  SYSTEM_IDS.ROOT,
+  SYSTEM_IDS.APPLICATIONS,
+  SYSTEM_IDS.USERS,
+  SYSTEM_IDS.TRASH,
+]);
+
+export const MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024; // 15 MB per file in browser sandbox
+export const MAX_ADMIN_UPLOAD_FILE_BYTES = 100 * 1024 * 1024; // 100 MB per file for authenticated admin uploads
 export const MAX_TOTAL_VISITOR_BYTES = 60 * 1024 * 1024; // 60 MB soft browser quota

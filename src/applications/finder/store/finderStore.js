@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { locations } from "../../../constants/index.js";
 import {
+  adminApi,
+  fetchAuthStatus,
+  fetchPreviewPortfolio,
+  fetchPublicPortfolio,
   lockFinderLockedFolder,
   unlockFinderLockedFolder,
 } from "../../../services/cmsClient.ts";
@@ -24,8 +28,11 @@ import {
   createFile,
   createFinderId,
   createFolder,
+  deleteVisitorNodeImmediately,
   duplicateNodes,
   emptyTrash,
+  getFolderOperationMode,
+  hasSiblingWithName,
   isDescendant,
   isInTrash,
   moveNodesToFolder,
@@ -44,7 +51,9 @@ import { buildZipArchive } from "../engine/zipExport.js";
 import {
   DEFAULT_FINDER_PREFERENCES,
   DEFAULT_SIDEBAR_FAVORITES,
+  MAX_ADMIN_UPLOAD_FILE_BYTES,
   MAX_TOTAL_VISITOR_BYTES,
+  MAX_UPLOAD_FILE_BYTES,
   SYSTEM_IDS,
   VIRTUAL_LOCATIONS,
 } from "../types/finderTypes.js";
@@ -141,6 +150,34 @@ function writeRecentSearches(list) {
   }
 }
 
+function mapCmsPermissionsToVfs(nodes, effectiveCmsIds = [], explicitCmsIds = []) {
+  const effSet = new Set(effectiveCmsIds || []);
+  const expSet = new Set(explicitCmsIds || []);
+  const unlockedVfsIds = [];
+  const explicitUnlockedVfsIds = [];
+  for (const node of Object.values(nodes || {})) {
+    if (node?.type === "folder" && node.cmsMeta?.cmsId) {
+      if (effSet.has(node.cmsMeta.cmsId)) unlockedVfsIds.push(node.id);
+      if (expSet.has(node.cmsMeta.cmsId)) explicitUnlockedVfsIds.push(node.id);
+    }
+  }
+  return { unlockedVfsIds, explicitUnlockedVfsIds };
+}
+
+function isFolderUnlockedForAdmin(state, folderId) {
+  return Boolean(
+    state?.adminSession?.authenticated &&
+      folderId &&
+      Array.isArray(state.adminSession.unlockedVfsIds) &&
+      state.adminSession.unlockedVfsIds.includes(folderId)
+  );
+}
+
+let externalCmsSyncSink = null;
+export function setFinderCmsSyncSink(fn) {
+  externalCmsSyncSink = typeof fn === "function" ? fn : null;
+}
+
 const initialPrefs = loadFinderPreferences();
 const initialEmpty = createEmptyVfsState();
 const initialBootNodes = buildSystemAndCmsNodes(null);
@@ -204,6 +241,18 @@ export const useFinderStore = create((set, get) => {
     confirmDialog: null, // { title, message, confirmLabel, danger, action, payload }
     newFileModal: null, // { windowId, parentId }
     dragState: null, // { sourceWindowId, nodeIds }
+    recentDropFolderId: null,
+    uploadJobs: [],
+    adminSession: {
+      checked: false,
+      loading: false,
+      authenticated: false,
+      user: null,
+      explicitUnlockedCmsIds: [],
+      effectiveUnlockedCmsIds: [],
+      unlockedVfsIds: [],
+      explicitUnlockedVfsIds: [],
+    },
     recentSearches: readRecentSearches(),
     lockedFolder: {
       unlocked: false,
@@ -292,9 +341,262 @@ export const useFinderStore = create((set, get) => {
           unlockedLockedDocs: state.lockedFolder.unlocked ? state.lockedFolder.documents : null,
         }
       );
+      const mappedPerms = mapCmsPermissionsToVfs(
+        merged.nodes,
+        state.adminSession.effectiveUnlockedCmsIds,
+        state.adminSession.explicitUnlockedCmsIds
+      );
       set({
         lastCmsData: cmsData || null,
         nodes: merged.nodes,
+        adminSession: {
+          ...state.adminSession,
+          ...mappedPerms,
+        },
+      });
+    },
+
+    refreshAdminFinderSession: async () => {
+      const state = get();
+      if (state.adminSession.loading) return state.adminSession;
+      set((s) => ({ adminSession: { ...s.adminSession, loading: true } }));
+      try {
+        const auth = await fetchAuthStatus();
+        if (!auth?.authenticated) {
+          const next = {
+            checked: true,
+            loading: false,
+            authenticated: false,
+            user: null,
+            explicitUnlockedCmsIds: [],
+            effectiveUnlockedCmsIds: [],
+            unlockedVfsIds: [],
+            explicitUnlockedVfsIds: [],
+          };
+          set({ adminSession: next });
+          return next;
+        }
+        const perms = await adminApi.fetchFinderPermissions();
+        const curNodes = get().nodes;
+        const mappedPerms = mapCmsPermissionsToVfs(
+          curNodes,
+          perms.effectiveUnlockedIds || [],
+          perms.explicitUnlockedIds || []
+        );
+        const next = {
+          checked: true,
+          loading: false,
+          authenticated: true,
+          user: auth.user || null,
+          explicitUnlockedCmsIds: perms.explicitUnlockedIds || [],
+          effectiveUnlockedCmsIds: perms.effectiveUnlockedIds || [],
+          ...mappedPerms,
+        };
+        set({ adminSession: next });
+        return next;
+      } catch {
+        const next = {
+          checked: true,
+          loading: false,
+          authenticated: false,
+          user: null,
+          explicitUnlockedCmsIds: [],
+          effectiveUnlockedCmsIds: [],
+          unlockedVfsIds: [],
+          explicitUnlockedVfsIds: [],
+        };
+        set({ adminSession: next });
+        return next;
+      }
+    },
+
+    refreshFinderFromServer: async ({ includeLocked = null } = {}) => {
+      try {
+        const cur = get();
+        const shouldRefreshLocked = includeLocked ?? cur.lockedFolder.unlocked;
+        const publicPayload = await fetchPublicPortfolio();
+        let nextLockedDocs = cur.lockedFolder.unlocked ? cur.lockedFolder.documents : null;
+        if (shouldRefreshLocked && cur.adminSession.authenticated) {
+          try {
+            const previewPayload = await fetchPreviewPortfolio();
+            if (Array.isArray(previewPayload?.finder?.locations?.locked?.children)) {
+              nextLockedDocs = previewPayload.finder.locations.locked.children;
+            }
+          } catch {
+            // Keep existing locked docs if preview refresh fails
+          }
+        }
+        set((s) => ({
+          lockedFolder: shouldRefreshLocked
+            ? { ...s.lockedFolder, documents: nextLockedDocs }
+            : s.lockedFolder,
+        }));
+        get().syncCmsData(publicPayload);
+        externalCmsSyncSink?.(publicPayload);
+        if (get().adminSession.authenticated) {
+          try {
+            const perms = await adminApi.fetchFinderPermissions();
+            const mappedPerms = mapCmsPermissionsToVfs(
+              get().nodes,
+              perms.effectiveUnlockedIds || [],
+              perms.explicitUnlockedIds || []
+            );
+            set((s) => ({
+              adminSession: {
+                ...s.adminSession,
+                explicitUnlockedCmsIds: perms.explicitUnlockedIds || [],
+                effectiveUnlockedCmsIds: perms.effectiveUnlockedIds || [],
+                ...mappedPerms,
+              },
+            }));
+          } catch {
+            // Ignore permission sync errors
+          }
+        }
+      } catch {
+        // Keep current state cleanly if offline
+      }
+    },
+
+    unlockFolderAsAdmin: async (vfsFolderId, password = "") => {
+      const state = get();
+      const folderNode = state.nodes[vfsFolderId];
+      const cmsId = folderNode?.cmsMeta?.cmsId;
+      if (!cmsId) {
+        return { ok: false, error: "This local folder does not require server unlock." };
+      }
+      if (!state.adminSession.authenticated) {
+        const refreshed = await get().refreshAdminFinderSession();
+        if (!refreshed.authenticated) {
+          emitToast("Admin Authentication Required", "Sign in via /admin first to unlock persistent folders.", { force: true });
+          return { ok: false, error: "Admin authentication required." };
+        }
+      }
+
+      try {
+        const res = await adminApi.adminUnlockFinderFolder(cmsId, password || undefined);
+        const curNodes = get().nodes;
+        const perms = res.permissions || { explicitUnlockedIds: [], effectiveUnlockedIds: [] };
+        const mappedPerms = mapCmsPermissionsToVfs(
+          curNodes,
+          perms.effectiveUnlockedIds,
+          perms.explicitUnlockedIds
+        );
+
+        let nextLockedState = get().lockedFolder;
+        let nextUnlockedDocs = nextLockedState.unlocked ? nextLockedState.documents : null;
+        if (res.lockedFolder?.ok) {
+          nextUnlockedDocs = res.lockedFolder.documents || [];
+          nextLockedState = {
+            unlocked: true,
+            unlocking: false,
+            error: null,
+            unlockToken: res.lockedFolder.unlockToken || null,
+            expiresAt: res.lockedFolder.expiresAt || null,
+            documents: nextUnlockedDocs,
+          };
+        }
+
+        const merged = mergeSystemAndVisitorState(
+          {
+            version: get().version,
+            nodes: get().nodes,
+            trashMeta: get().trashMeta,
+            favorites: get().favorites,
+            customTags: get().customTags,
+            recents: get().recents,
+            visitorOverlays: get().visitorOverlays,
+          },
+          get().lastCmsData,
+          { unlockedLockedDocs: nextUnlockedDocs }
+        );
+        const finalMapped = mapCmsPermissionsToVfs(
+          merged.nodes,
+          perms.effectiveUnlockedIds,
+          perms.explicitUnlockedIds
+        );
+
+        set((s) => ({
+          nodes: merged.nodes,
+          lockedFolder: nextLockedState,
+          adminSession: {
+            ...s.adminSession,
+            explicitUnlockedCmsIds: perms.explicitUnlockedIds,
+            effectiveUnlockedCmsIds: perms.effectiveUnlockedIds,
+            ...(finalMapped.unlockedVfsIds.length ? finalMapped : mappedPerms),
+          },
+        }));
+
+        emitToast(
+          "Admin Mode · Folder Unlocked",
+          `"${folderNode.name}" is now editable. Changes save to production.`
+        );
+        return { ok: true };
+      } catch (err) {
+        const msg = err?.message || "Could not unlock folder as Admin.";
+        emitToast("Unlock Failed", msg, { force: true });
+        return { ok: false, error: msg };
+      }
+    },
+
+    lockFolderAsAdmin: async (vfsFolderId) => {
+      const state = get();
+      const folderNode = state.nodes[vfsFolderId];
+      const cmsId = folderNode?.cmsMeta?.cmsId;
+      if (!cmsId || !state.adminSession.authenticated) return { ok: false };
+      try {
+        const res = await adminApi.adminLockFinderFolder(cmsId);
+        const perms = res.permissions || { explicitUnlockedIds: [], effectiveUnlockedIds: [] };
+        const mappedPerms = mapCmsPermissionsToVfs(
+          get().nodes,
+          perms.effectiveUnlockedIds,
+          perms.explicitUnlockedIds
+        );
+        set((s) => ({
+          adminSession: {
+            ...s.adminSession,
+            explicitUnlockedCmsIds: perms.explicitUnlockedIds,
+            effectiveUnlockedCmsIds: perms.effectiveUnlockedIds,
+            ...mappedPerms,
+          },
+        }));
+        if (folderNode?.isLocked && get().lockedFolder.unlocked) {
+          await get().lockLockedFolder();
+        }
+        emitToast("Folder Locked", `"${folderNode.name}" is now locked.`);
+        return { ok: true };
+      } catch (err) {
+        emitToast("Lock Failed", err?.message || "Could not lock folder.");
+        return { ok: false };
+      }
+    },
+
+    flashDropTarget: (folderId) => {
+      if (!folderId) return;
+      set({ recentDropFolderId: folderId });
+      if (typeof setTimeout !== "undefined") {
+        setTimeout(() => {
+          if (get().recentDropFolderId === folderId) {
+            set({ recentDropFolderId: null });
+          }
+        }, 700);
+      }
+    },
+
+    dismissUploadJob: (jobId) => {
+      set((s) => ({ uploadJobs: s.uploadJobs.filter((j) => j.id !== jobId) }));
+    },
+
+    clearCompletedUploads: () => {
+      set((s) => ({ uploadJobs: s.uploadJobs.filter((j) => j.status === "uploading" || j.status === "error") }));
+    },
+
+    retryUploadJob: async (windowId, jobId) => {
+      const job = get().uploadJobs.find((j) => j.id === jobId);
+      if (!job || !job.fileRef) return;
+      get().dismissUploadJob(jobId);
+      await get().uploadFiles(windowId, [job.fileRef], job.targetFolderId, {
+        conflictStrategy: job.conflictMode || "ask",
       });
     },
 
@@ -366,13 +668,61 @@ export const useFinderStore = create((set, get) => {
           documents: docs,
         },
       });
-      emitToast("Unlocked", "Locked Folder is now unlocked for this session.");
+      if (get().adminSession?.authenticated && merged.nodes[SYSTEM_IDS.LOCKED]?.cmsMeta?.cmsId) {
+        try {
+          const adminRes = await adminApi.adminUnlockFinderFolder(
+            merged.nodes[SYSTEM_IDS.LOCKED].cmsMeta.cmsId,
+            pw
+          );
+          const perms = adminRes.permissions || { explicitUnlockedIds: [], effectiveUnlockedIds: [] };
+          const mappedPerms = mapCmsPermissionsToVfs(
+            get().nodes,
+            perms.effectiveUnlockedIds,
+            perms.explicitUnlockedIds
+          );
+          set((s) => ({
+            adminSession: {
+              ...s.adminSession,
+              explicitUnlockedCmsIds: perms.explicitUnlockedIds,
+              effectiveUnlockedCmsIds: perms.effectiveUnlockedIds,
+              ...mappedPerms,
+            },
+          }));
+        } catch {
+          // Keep session read-unlocked even if admin elevation call fails
+        }
+      }
+      emitToast(
+        "Unlocked",
+        get().adminSession?.unlockedVfsIds?.includes(SYSTEM_IDS.LOCKED)
+          ? "Locked Folder is unlocked in Admin Editable Mode."
+          : "Locked Folder is now unlocked for this session."
+      );
       return { ok: true, documents: docs };
     },
 
     lockLockedFolder: async () => {
+      const wasAdminLocked = isFolderUnlockedForAdmin(get(), SYSTEM_IDS.LOCKED);
+      const lockedCmsId = get().nodes[SYSTEM_IDS.LOCKED]?.cmsMeta?.cmsId;
       try {
         await lockFinderLockedFolder();
+        if (wasAdminLocked && lockedCmsId) {
+          const res = await adminApi.adminLockFinderFolder(lockedCmsId);
+          const perms = res.permissions || { explicitUnlockedIds: [], effectiveUnlockedIds: [] };
+          const mappedPerms = mapCmsPermissionsToVfs(
+            get().nodes,
+            perms.effectiveUnlockedIds,
+            perms.explicitUnlockedIds
+          );
+          set((s) => ({
+            adminSession: {
+              ...s.adminSession,
+              explicitUnlockedCmsIds: perms.explicitUnlockedIds,
+              effectiveUnlockedCmsIds: perms.effectiveUnlockedIds,
+              ...mappedPerms,
+            },
+          }));
+        }
       } catch {
         // Ignore network errors on client lock
       }
@@ -739,6 +1089,35 @@ export const useFinderStore = create((set, get) => {
         ? tab.locationId
         : SYSTEM_IDS.DOCUMENTS;
 
+      if (isFolderUnlockedForAdmin(state, targetParentId) && state.nodes[targetParentId]?.cmsMeta?.cmsId) {
+        try {
+          const created = await adminApi.workspaceCreateFolder({
+            name: rawName,
+            parentId: state.nodes[targetParentId].cmsMeta.cmsId,
+          });
+          await get().refreshFinderFromServer();
+          const newVfsNode = Object.values(get().nodes).find(
+            (n) => n.type === "folder" && n.cmsMeta?.cmsId === created.folder?.id
+          );
+          if (newVfsNode) {
+            set((s) => ({
+              renaming: enterRename ? { windowId, nodeId: newVfsNode.id } : s.renaming,
+              windowsById: updateActiveTabInWindows(s.windowsById, windowId, (t) => ({
+                ...t,
+                selectedIds: [newVfsNode.id],
+                lastSelectedId: newVfsNode.id,
+              })),
+            }));
+          }
+          emitToast("Folder Created", `Saved "${created.folder?.name || rawName}" in production.`);
+          return { node: newVfsNode || null, persisted: true };
+        } catch (err) {
+          const msg = err?.message || "Could not create persistent folder.";
+          emitToast("Cannot Create Folder", msg, { force: true });
+          return { error: msg };
+        }
+      }
+
       const res = createFolder(state, targetParentId, rawName);
       if (res.error) {
         set({ lastError: res.error });
@@ -782,6 +1161,17 @@ export const useFinderStore = create((set, get) => {
           ? "{\n  \"name\": \"untitled\",\n  \"created\": true\n}\n"
           : "");
 
+      if (isFolderUnlockedForAdmin(state, targetParentId) && state.nodes[targetParentId]?.cmsMeta?.cmsId) {
+        const mimeType =
+          fileType === "md" ? "text/markdown" : fileType === "json" ? "application/json" : "text/plain";
+        const fileObj = new File([starterContent], defaultName, { type: mimeType });
+        set({ newFileModal: null });
+        const uploadRes = await get().uploadFiles(windowId, [fileObj], targetParentId, {
+          conflictStrategy: "keepBoth",
+        });
+        return { node: uploadRes.uploaded?.[0] || null, error: uploadRes.errors?.[0] };
+      }
+
       const res = createFile(state, targetParentId, {
         name: defaultName,
         fileType,
@@ -808,13 +1198,20 @@ export const useFinderStore = create((set, get) => {
     },
 
     startRename: (windowId, nodeId) => {
-      const node = get().nodes[nodeId];
+      const state = get();
+      const node = state.nodes[nodeId];
       if (!node) return;
-      if (node.isReadOnly || node.isProtectedFolder || node.origin !== "visitor") {
+      const isCmsEditable =
+        node.origin === "cms" &&
+        Boolean(node.cmsMeta?.cmsId) &&
+        (node.type === "file"
+          ? isFolderUnlockedForAdmin(state, node.parentId)
+          : isFolderUnlockedForAdmin(state, node.parentId) || isFolderUnlockedForAdmin(state, node.id));
+      if (!isCmsEditable && (node.isReadOnly || node.isProtectedFolder || node.origin !== "visitor")) {
         emitToast("Read-Only Item", `"${node.name}" is protected and cannot be renamed.`);
         return;
       }
-      if (isInTrash(get().nodes, nodeId)) {
+      if (isInTrash(state.nodes, nodeId)) {
         emitToast("Item in Trash", "Restore this item from Trash before renaming.");
         return;
       }
@@ -825,6 +1222,30 @@ export const useFinderStore = create((set, get) => {
 
     commitRename: async (nodeId, newName) => {
       const state = get();
+      const node = state.nodes[nodeId];
+      if (
+        node?.origin === "cms" &&
+        node.cmsMeta?.cmsId &&
+        (node.type === "file"
+          ? isFolderUnlockedForAdmin(state, node.parentId)
+          : isFolderUnlockedForAdmin(state, node.parentId) || isFolderUnlockedForAdmin(state, node.id))
+      ) {
+        try {
+          await adminApi.workspaceRenameItem({
+            itemId: node.cmsMeta.cmsId,
+            name: newName,
+          });
+          set({ renaming: null });
+          await get().refreshFinderFromServer();
+          emitToast("Renamed", `"${node.name}" renamed in production.`);
+          return { node: get().nodes[nodeId] || null, persisted: true };
+        } catch (err) {
+          const msg = err?.message || "Rename failed.";
+          emitToast("Rename Failed", msg, { force: true });
+          return { error: msg };
+        }
+      }
+
       const res = renameNode(state, nodeId, newName);
       if (res.error) {
         emitToast("Rename Failed", res.error);
@@ -929,6 +1350,66 @@ export const useFinderStore = create((set, get) => {
         return state.moveItemsToTrash(windowId, sourceIds);
       }
 
+      const sourceNodes = sourceIds.map((id) => state.nodes[id]).filter(Boolean);
+      const hasVisitor = sourceNodes.some((n) => n.origin === "visitor");
+      const hasCms = sourceNodes.some((n) => n.origin === "cms");
+
+      if (hasVisitor && hasCms) {
+        const msg = "Cannot move portfolio-managed items and local browser items together.";
+        emitToast("Move Blocked", msg, { force: true });
+        return { error: msg };
+      }
+
+      // Admin Persistent Move (CMS items into an Admin-unlocked destination folder)
+      if (hasCms && !hasVisitor) {
+        if (
+          !state.adminSession.authenticated ||
+          !isFolderUnlockedForAdmin(state, targetFolderId) ||
+          !state.nodes[targetFolderId]?.cmsMeta?.cmsId
+        ) {
+          const msg = "Portfolio items are read-only here. Unlock source & destination folders as Admin to move persistent files, or copy them locally.";
+          emitToast("Protected Portfolio Item", msg);
+          return { error: msg };
+        }
+        const cmsIds = sourceNodes.map((n) => n.cmsMeta?.cmsId).filter(Boolean);
+        try {
+          const res = await adminApi.workspaceMoveItems({
+            itemIds: cmsIds,
+            targetFolderId: state.nodes[targetFolderId].cmsMeta.cmsId,
+            conflictMode: conflictStrategy === "replace" || conflictStrategy === "keepBoth" ? conflictStrategy : "ask",
+          });
+          await get().refreshFinderFromServer();
+          get().flashDropTarget(targetFolderId);
+          set((s) => ({
+            conflictDialog: null,
+            windowsById: updateActiveTabInWindows(s.windowsById, windowId, (t) => ({
+              ...t,
+              selectedIds: [],
+              lastSelectedId: null,
+            })),
+          }));
+          emitToast("Moved", `Moved ${cmsIds.length} item${cmsIds.length > 1 ? "s" : ""} in production.`);
+          return { movedIds: res.movedItems?.map((m) => m.item?.id) || [] };
+        } catch (err) {
+          if (err?.code === "DUPLICATE_FILENAME" || err?.statusCode === 409) {
+            set({
+              conflictDialog: {
+                windowId,
+                mode: "move",
+                isAdminPersistent: true,
+                targetFolderId,
+                sourceIds,
+                conflictingItems: [{ sourceId: sourceIds[0], name: err.existingName || sourceNodes[0]?.name }],
+              },
+            });
+            return { conflict: { mode: "move", targetFolderId, sourceIds } };
+          }
+          const msg = err?.message || "Could not move persistent items.";
+          emitToast("Move Failed", msg, { force: true });
+          return { error: msg };
+        }
+      }
+
       const res = moveNodesToFolder(state, sourceIds, targetFolderId, { conflictStrategy });
       if (res.conflict) {
         set({ conflictDialog: { ...res.conflict, windowId } });
@@ -952,7 +1433,12 @@ export const useFinderStore = create((set, get) => {
           lastSelectedId: null,
         })),
       }));
+      get().flashDropTarget(targetFolderId);
       await persistState(get());
+      emitToast(
+        "Moved",
+        `Moved ${res.movedIds.length} item${res.movedIds.length > 1 ? "s" : ""} to ${state.nodes[targetFolderId]?.name || "folder"}`
+      );
       return { movedIds: res.movedIds };
     },
 
@@ -965,6 +1451,30 @@ export const useFinderStore = create((set, get) => {
       }
 
       const state = get();
+      if (dialog.mode === "upload") {
+        set({ conflictDialog: null });
+        if (strategy === "skip") return;
+        const filesToRetry = (dialog.pendingUploads || []).map((p) => p.file).filter(Boolean);
+        if (filesToRetry.length > 0) {
+          await state.uploadFiles(dialog.windowId, filesToRetry, dialog.targetFolderId, {
+            conflictStrategy: strategy === "replace" ? "replace" : "keepBoth",
+          });
+        }
+        return;
+      }
+
+      if (dialog.mode === "move" && dialog.isAdminPersistent) {
+        set({ conflictDialog: null });
+        if (strategy === "skip") return;
+        await state.moveItems(
+          dialog.windowId,
+          dialog.sourceIds,
+          dialog.targetFolderId,
+          strategy === "replace" ? "replace" : "keepBoth"
+        );
+        return;
+      }
+
       if (dialog.mode === "copy") {
         const res = copyNodesToFolder(state, dialog.sourceIds, dialog.targetFolderId, {
           conflictStrategy: strategy,
@@ -1029,6 +1539,31 @@ export const useFinderStore = create((set, get) => {
       const tab = state.getActiveTab(windowId);
       const ids = explicitIds?.length ? explicitIds : tab?.selectedIds || [];
       if (ids.length === 0) return { error: "No items selected." };
+
+      // If all selected items belong to CMS inside Admin-unlocked folders, confirm production delete
+      const nodesList = ids.map((id) => state.nodes[id]).filter(Boolean);
+      const allUnlockedAdminCms =
+        nodesList.length > 0 &&
+        nodesList.every((n) => n.origin === "cms" && Boolean(n.cmsMeta?.cmsId) && isFolderUnlockedForAdmin(state, n.parentId));
+
+      if (allUnlockedAdminCms) {
+        const cmsIds = nodesList.map((n) => n.cmsMeta.cmsId);
+        set({
+          confirmDialog: {
+            title:
+              nodesList.length === 1
+                ? `Delete "${nodesList[0].name}" from production?`
+                : `Delete ${nodesList.length} portfolio items from production?`,
+            message:
+              "These items are saved on the server. Deleting removes them and their stored media from production.",
+            confirmLabel: "Delete from Production",
+            danger: true,
+            action: "delete-admin-items",
+            payload: { windowId, cmsIds },
+          },
+        });
+        return { pendingConfirmation: true };
+      }
 
       const res = moveToTrash(state, ids);
       if (res.error) {
@@ -1183,6 +1718,17 @@ export const useFinderStore = create((set, get) => {
         });
         await persistState(get());
         emitToast("Trash Emptied", "Visitor Trash items permanently deleted.");
+      } else if (dlg.action === "delete-admin-items") {
+        const cmsIds = dlg.payload?.cmsIds || [];
+        try {
+          await adminApi.workspaceDeleteItems(cmsIds);
+          set({ confirmDialog: null });
+          await get().refreshFinderFromServer();
+          emitToast("Deleted", `${cmsIds.length} item${cmsIds.length > 1 ? "s" : ""} deleted from production.`);
+        } catch (err) {
+          set({ confirmDialog: null });
+          emitToast("Delete Failed", err?.message || "Could not delete production items.", { force: true });
+        }
       } else if (dlg.action === "clear-storage") {
         await state.clearVisitorWorkspace();
         set({ confirmDialog: null });
@@ -1369,14 +1915,15 @@ export const useFinderStore = create((set, get) => {
     },
 
     openNewFileModal: (windowId, parentId = null) => {
-      const tab = get().getActiveTab(windowId);
+      const state = get();
+      const tab = state.getActiveTab(windowId);
       const targetId = parentId || tab?.locationId || SYSTEM_IDS.DOCUMENTS;
-      const target = get().nodes[targetId];
-      if (!target || !target.allowVisitorChildren || isInTrash(get().nodes, targetId)) {
-        emitToast(
-          "Protected Folder",
-          `Create files inside Documents, Desktop, or Downloads.`
-        );
+      const mode = getFolderOperationMode(state.nodes, targetId, {
+        isAdminAuthenticated: state.adminSession.authenticated,
+        unlockedFolderIds: state.adminSession.unlockedVfsIds,
+      });
+      if (mode === "system-locked") {
+        emitToast("Invalid Location", "Open a folder before creating a file here.");
         return;
       }
       set({ newFileModal: { open: true, windowId, parentId: targetId } });
@@ -1386,47 +1933,208 @@ export const useFinderStore = create((set, get) => {
     setDragState: (dragState) => set({ dragState }),
 
     // -------------------------------------------------------------------------
-    // File Upload, Blob Resolution & ZIP/Single Download
+    // File Upload (Dual-Mode: Visitor IndexedDB Sandbox vs Admin Persistent Storage)
     // -------------------------------------------------------------------------
-    uploadFiles: async (windowId, files, targetFolderId = null) => {
+    uploadFiles: async (windowId, files, targetFolderId = null, options = {}) => {
       const state = get();
       const tab = state.getActiveTab(windowId);
       const destId = targetFolderId || tab?.locationId || SYSTEM_IDS.DOCUMENTS;
       const destNode = state.nodes[destId];
+      const conflictStrategy = options?.conflictStrategy || "ask"; // 'ask' | 'replace' | 'keepBoth' | 'skip'
 
-      if (!destNode || destNode.type !== "folder" || !destNode.allowVisitorChildren || isInTrash(state.nodes, destId)) {
-        const err = `"${destNode?.name || "This folder"}" is read-only. Upload files into Documents, Desktop, or Downloads.`;
-        emitToast("Upload Blocked", err);
+      const opMode = getFolderOperationMode(state.nodes, destId, {
+        isAdminAuthenticated: state.adminSession.authenticated,
+        unlockedFolderIds: state.adminSession.unlockedVfsIds,
+      });
+
+      if (!destNode || destNode.type !== "folder" || opMode === "system-locked") {
+        const err = `Cannot drop files into "${destNode?.name || "this location"}". Drop into a portfolio or personal folder.`;
+        emitToast("Drop Not Allowed", err);
         return { uploaded: [], errors: [err] };
       }
 
       const fileArray = Array.from(files || []);
+      if (fileArray.length === 0) return { uploaded: [], errors: [] };
+
       const uploaded = [];
       const errors = [];
+
+      // -----------------------------------------------------------------------
+      // PATH A: ADMIN PERSISTENT MODE (Authenticated + Server-Unlocked Folder)
+      // -----------------------------------------------------------------------
+      if (opMode === "admin-unlocked" && destNode.cmsMeta?.cmsId) {
+        const cmsFolderId = destNode.cmsMeta.cmsId;
+        const conflictingFiles = [];
+
+        for (const f of fileArray) {
+          const validation = validateUploadFile(
+            { name: f.name, size: f.size, type: f.type },
+            { maxBytes: MAX_ADMIN_UPLOAD_FILE_BYTES }
+          );
+          if (!validation.valid) {
+            errors.push(validation.error);
+            continue;
+          }
+
+          if (validation.extension === "svg" && typeof f.text === "function") {
+            const svgText = await f.text();
+            const svgCheck = sanitizeSvgContent(svgText);
+            if (!svgCheck.safe) {
+              errors.push(svgCheck.error);
+              continue;
+            }
+          }
+
+          const jobId = createFinderId("up");
+          set((s) => ({
+            uploadJobs: [
+              ...s.uploadJobs.slice(-7),
+              {
+                id: jobId,
+                fileName: validation.sanitized,
+                fileSize: f.size,
+                targetFolderId: destId,
+                targetFolderName: destNode.name,
+                mode: "admin",
+                progress: 5,
+                status: "uploading",
+                error: null,
+                conflictMode: conflictStrategy,
+                fileRef: f,
+              },
+            ],
+          }));
+
+          try {
+            const formData = new FormData();
+            formData.append("file", f);
+            formData.append("folderId", cmsFolderId);
+            formData.append("name", validation.sanitized);
+            formData.append("publishNow", "true");
+            formData.append(
+              "conflictMode",
+              conflictStrategy === "replace" || conflictStrategy === "keepBoth" ? conflictStrategy : "ask"
+            );
+
+            const res = await adminApi.workspaceUploadFile(formData, (pct) => {
+              set((s) => ({
+                uploadJobs: s.uploadJobs.map((j) => (j.id === jobId ? { ...j, progress: pct } : j)),
+              }));
+            });
+
+            uploaded.push(res.document);
+            set((s) => ({
+              uploadJobs: s.uploadJobs.map((j) =>
+                j.id === jobId ? { ...j, progress: 100, status: "done", fileRef: null } : j
+              ),
+            }));
+          } catch (err) {
+            if (err?.code === "DUPLICATE_FILENAME" || err?.statusCode === 409) {
+              set((s) => ({ uploadJobs: s.uploadJobs.filter((j) => j.id !== jobId) }));
+              conflictingFiles.push({
+                file: f,
+                existingId: err.existingId,
+                existingName: err.existingName || validation.sanitized,
+                existingIsSystem: false,
+              });
+            } else {
+              const msg = err?.message || `Failed to upload "${f.name}"`;
+              errors.push(msg);
+              set((s) => ({
+                uploadJobs: s.uploadJobs.map((j) =>
+                  j.id === jobId ? { ...j, status: "error", error: msg } : j
+                ),
+              }));
+            }
+          }
+        }
+
+        if (uploaded.length > 0) {
+          await get().refreshFinderFromServer({ includeLocked: destNode.isLocked || get().lockedFolder.unlocked });
+          get().flashDropTarget(destId);
+          emitToast(
+            "File uploaded successfully",
+            `${uploaded.length} file${uploaded.length > 1 ? "s" : ""} saved permanently to ${destNode.name}`
+          );
+        }
+
+        if (conflictingFiles.length > 0) {
+          set({
+            conflictDialog: {
+              windowId,
+              mode: "upload",
+              isAdminPersistent: true,
+              targetFolderId: destId,
+              pendingUploads: conflictingFiles,
+              conflictingItems: conflictingFiles.map((c) => ({ name: c.existingName })),
+            },
+          });
+        }
+
+        if (errors.length > 0) {
+          emitToast("Upload Error", errors[0], { force: true });
+        }
+        return { uploaded, errors, mode: "admin" };
+      }
+
+      // -----------------------------------------------------------------------
+      // PATH B: VISITOR SANDBOX MODE (Client-side IndexedDB Only — Zero Server Calls)
+      // -----------------------------------------------------------------------
       let workingState = {
         ...state,
         nodes: { ...state.nodes },
+        trashMeta: { ...state.trashMeta },
       };
 
       const currentUsage = await activeStorageBackend.getBlobUsageBytes();
       let projectedUsage = currentUsage;
+      const conflictingVisitorFiles = [];
+      const deletedBlobKeys = [];
 
       for (const f of fileArray) {
-        const validation = validateUploadFile({ name: f.name, size: f.size, type: f.type });
+        const validation = validateUploadFile(
+          { name: f.name, size: f.size, type: f.type },
+          { maxBytes: MAX_UPLOAD_FILE_BYTES }
+        );
         if (!validation.valid) {
           errors.push(validation.error);
           continue;
         }
         if (projectedUsage + f.size > MAX_TOTAL_VISITOR_BYTES) {
-          errors.push(`Browser storage limit (60 MB) reached while uploading "${f.name}".`);
+          errors.push(`Browser storage limit (60 MB) reached while adding "${f.name}".`);
           continue;
+        }
+
+        const existing = hasSiblingWithName(workingState.nodes, destId, validation.sanitized);
+        if (existing) {
+          if (conflictStrategy === "skip") {
+            continue;
+          }
+          if (conflictStrategy === "ask") {
+            conflictingVisitorFiles.push({
+              file: f,
+              existingId: existing.id,
+              existingName: existing.name,
+              existingIsSystem: existing.origin !== "visitor",
+            });
+            continue;
+          }
+          if (conflictStrategy === "replace") {
+            if (existing.origin !== "visitor") {
+              errors.push(`"${existing.name}" is a portfolio file; choose Keep Both to add yours alongside it.`);
+              continue;
+            }
+            const removed = deleteVisitorNodeImmediately(workingState, existing.id);
+            workingState = removed.state;
+            deletedBlobKeys.push(...removed.deletedBlobKeys);
+          }
         }
 
         const ext = validation.extension;
         const isText = ["txt", "md", "markdown", "json", "csv", "log"].includes(ext);
 
         try {
-          if (ext === "svg") {
+          if (ext === "svg" && typeof f.text === "function") {
             const svgText = await f.text();
             const svgCheck = sanitizeSvgContent(svgText);
             if (!svgCheck.safe) {
@@ -1438,13 +2146,13 @@ export const useFinderStore = create((set, get) => {
           let textContent = "";
           let blobKey = null;
 
-          if (isText) {
+          if (isText && typeof f.text === "function") {
             textContent = await f.text();
             if (ext === "json" && textContent.trim()) {
               try {
                 JSON.parse(textContent);
               } catch {
-                // Allow invalid JSON upload as text, or warn softly
+                // Allow invalid JSON upload as text
               }
             }
           } else {
@@ -1470,35 +2178,54 @@ export const useFinderStore = create((set, get) => {
           uploaded.push(created.node);
         } catch (err) {
           if (isQuotaExceededError(err)) {
-            errors.push(`Storage quota exceeded uploading "${f.name}".`);
+            errors.push(`Storage quota exceeded adding "${f.name}".`);
           } else {
-            errors.push(`Failed to upload "${f.name}": ${err?.message || "Unknown error"}`);
+            errors.push(`Failed to add "${f.name}": ${err?.message || "Unknown error"}`);
           }
         }
+      }
+
+      if (deletedBlobKeys.length > 0) {
+        await activeStorageBackend.deleteBlobs(deletedBlobKeys);
       }
 
       if (uploaded.length > 0) {
         const uploadedIds = uploaded.map((n) => n.id);
         set((s) => ({
           nodes: workingState.nodes,
+          trashMeta: workingState.trashMeta,
           windowsById: updateActiveTabInWindows(s.windowsById, windowId, (t) => ({
             ...t,
             selectedIds: uploadedIds,
             lastSelectedId: uploadedIds[uploadedIds.length - 1],
           })),
         }));
+        get().flashDropTarget(destId);
         await persistState(get());
         emitToast(
-          "Uploaded",
-          `${uploaded.length} file${uploaded.length > 1 ? "s" : ""} added to ${destNode.name}`
+          "Added to Finder",
+          `${uploaded.length} file${uploaded.length > 1 ? "s" : ""} dropped into ${destNode.name}`
         );
+      }
+
+      if (conflictingVisitorFiles.length > 0) {
+        set({
+          conflictDialog: {
+            windowId,
+            mode: "upload",
+            isAdminPersistent: false,
+            targetFolderId: destId,
+            pendingUploads: conflictingVisitorFiles,
+            conflictingItems: conflictingVisitorFiles.map((c) => ({ name: c.existingName })),
+          },
+        });
       }
 
       if (errors.length > 0) {
         emitToast("Upload Warning", errors[0], { force: true });
       }
 
-      return { uploaded, errors };
+      return { uploaded, errors, mode: "visitor" };
     },
 
     resolveBlobUrl: async (blobKey) => {

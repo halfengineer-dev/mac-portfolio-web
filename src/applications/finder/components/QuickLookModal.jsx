@@ -63,6 +63,8 @@ export default function QuickLookModal({ onOpenItem, onDownloadItems }) {
       ? "Preview"
       : node.fileType === "img"
       ? "Preview"
+      : node.fileType === "video"
+      ? "QuickTime Player"
       : node.fileType === "url"
       ? "Safari"
       : node.fileType === "audio"
@@ -228,6 +230,13 @@ export default function QuickLookModal({ onOpenItem, onDownloadItems }) {
               src={`${resolvedUrl}#view=FitH`}
               title={node.name}
               className="w-full h-full rounded-[10px] border border-[var(--os-separator)] bg-white"
+            />
+          ) : node.fileType === "video" && resolvedUrl ? (
+            <video
+              controls
+              autoPlay={false}
+              src={resolvedUrl}
+              className="max-h-full max-w-full rounded-[12px] shadow-lg bg-black"
             />
           ) : node.fileType === "audio" && resolvedUrl ? (
             <div className="w-full max-w-md rounded-[16px] border border-[var(--os-separator)] bg-[var(--surface-primary)] p-6 flex flex-col items-center gap-4 text-center">

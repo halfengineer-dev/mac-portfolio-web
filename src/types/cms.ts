@@ -222,6 +222,7 @@ export interface FinderFolder {
   visible: boolean;
   isSystem: boolean;
   isLocked?: boolean;
+  allowAdminEdit?: boolean;
   projectId: string | null;
 }
 
@@ -230,7 +231,7 @@ export interface FinderDocument {
   slug: string;
   folderId: string;
   name: string;
-  fileType: "txt" | "md" | "pdf" | "json" | "img" | "url";
+  fileType: "txt" | "md" | "pdf" | "json" | "img" | "audio" | "video" | "url";
   subtitle: string;
   content: string;
   draftContent?: string;
@@ -241,10 +242,14 @@ export interface FinderDocument {
   mimeType?: string;
   fileSize?: number;
   hasStoredFile?: boolean;
+  mediaAssetId?: string;
+  sourceType?: "system" | "admin";
+  storageProvider?: string;
   previewUrl?: string;
   displayOrder: number;
   visible: boolean;
   status: ContentStatus;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -463,6 +468,7 @@ export interface MediaAsset {
   public_url: string;
   alt_text: string;
   category: string;
+  finderDocumentId?: string | null;
   inUse?: boolean;
   created_at: string;
 }

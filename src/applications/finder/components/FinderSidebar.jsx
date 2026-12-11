@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useWindowFrameControls } from "../../../components/windows/windowControlsContext.js";
+import { canAcceptDropTarget } from "../engine/vfsEngine.js";
 import { useFinderStore } from "../store/finderStore.js";
 import {
   BUILTIN_TAGS,
@@ -68,6 +69,9 @@ export default function FinderSidebar({
   const collapsedSections = useFinderStore((s) => s.preferences.sidebarCollapsedSections);
   const dragState = useFinderStore((s) => s.dragState);
   const lockedUnlocked = useFinderStore((s) => s.lockedFolder.unlocked);
+  const adminSession = useFinderStore((s) => s.adminSession);
+  const uploadFiles = useFinderStore((s) => s.uploadFiles);
+  const recentDropFolderId = useFinderStore((s) => s.recentDropFolderId);
 
   const navigateTo = useFinderStore((s) => s.navigateTo);
   const toggleSidebarSection = useFinderStore((s) => s.toggleSidebarSection);
@@ -102,6 +106,11 @@ export default function FinderSidebar({
         await reorderFavorites(dragFavIdx, targetFavIdx);
       }
       setDragFavIdx(null);
+      return;
+    }
+
+    if (e.dataTransfer?.files?.length > 0 && targetFolderId !== SYSTEM_IDS.TRASH) {
+      await uploadFiles(windowId, e.dataTransfer.files, targetFolderId);
       return;
     }
 
@@ -214,7 +223,9 @@ export default function FinderSidebar({
                 const { label, Icon, color } = getFavoriteVisual(favId, nodes, lockedUnlocked);
                 const isActive = activeLocationId === favId;
                 const isDropOver = dropTargetId === favId;
-                const canAcceptDrop = !isVirtual && node?.allowVisitorChildren;
+                const isFlashDrop = recentDropFolderId === favId;
+                const isAdminEditable =
+                  adminSession.authenticated && adminSession.unlockedVfsIds.includes(favId);
 
                 return (
                   <li key={favId}>
@@ -227,8 +238,22 @@ export default function FinderSidebar({
                         setDropTargetId(null);
                       }}
                       onDragOver={(e) => {
-                        if (dragFavIdx !== null || canAcceptDrop) {
+                        if (dragFavIdx !== null) {
                           e.preventDefault();
+                          setDropTargetId(favId);
+                          return;
+                        }
+                        if (isVirtual) return;
+                        const isExternal = Boolean(e.dataTransfer?.types?.includes("Files"));
+                        const dropCheck = canAcceptDropTarget(nodes, favId, {
+                          dragNodeIds: dragState?.nodeIds,
+                          isExternalFiles: isExternal,
+                          isAdminAuthenticated: adminSession.authenticated,
+                          unlockedFolderIds: adminSession.unlockedVfsIds,
+                        });
+                        if (dropCheck.allowed) {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = dropCheck.kind === "upload" ? "copy" : "move";
                           setDropTargetId(favId);
                         }
                       }}
@@ -245,7 +270,7 @@ export default function FinderSidebar({
                         })
                       }
                       className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] text-[12.5px] font-medium text-left transition-colors ${
-                        isDropOver
+                        isDropOver || isFlashDrop
                           ? "bg-[var(--accent-primary)]/25 ring-1 ring-[var(--accent-primary)]"
                           : isActive
                           ? "bg-[var(--accent-primary)]/16 text-[var(--accent-primary)]"
@@ -254,6 +279,12 @@ export default function FinderSidebar({
                     >
                       <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[var(--accent-primary)]" : color}`} />
                       <span className="truncate flex-1">{label}</span>
+                      {isAdminEditable && (
+                        <Unlock
+                          className="w-3 h-3 text-emerald-500 shrink-0"
+                          title="Admin Mode · Editable"
+                        />
+                      )}
                     </button>
                   </li>
                 );
@@ -261,13 +292,32 @@ export default function FinderSidebar({
 
               {customCmsLocations.map((loc) => {
                 const isActive = activeLocationId === loc.id;
+                const isDropOver = dropTargetId === loc.id;
                 return (
                   <li key={loc.id}>
                     <button
                       type="button"
+                      onDragOver={(e) => {
+                        const dropCheck = canAcceptDropTarget(nodes, loc.id, {
+                          dragNodeIds: dragState?.nodeIds,
+                          isExternalFiles: Boolean(e.dataTransfer?.types?.includes("Files")),
+                          isAdminAuthenticated: adminSession.authenticated,
+                          unlockedFolderIds: adminSession.unlockedVfsIds,
+                        });
+                        if (dropCheck.allowed) {
+                          e.preventDefault();
+                          setDropTargetId(loc.id);
+                        }
+                      }}
+                      onDragLeave={() => {
+                        if (dropTargetId === loc.id) setDropTargetId(null);
+                      }}
+                      onDrop={(e) => handleDropOnFolder(e, loc.id)}
                       onClick={() => handleSelectLocation(loc.id)}
                       className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] text-[12.5px] font-medium text-left transition-colors ${
-                        isActive
+                        isDropOver
+                          ? "bg-[var(--accent-primary)]/25 ring-1 ring-[var(--accent-primary)]"
+                          : isActive
                           ? "bg-[var(--accent-primary)]/16 text-[var(--accent-primary)]"
                           : "hover:bg-black/6 dark:hover:bg-white/10"
                       }`}
@@ -318,9 +368,27 @@ export default function FinderSidebar({
                 <li>
                   <button
                     type="button"
+                    onDragOver={(e) => {
+                      const dropCheck = canAcceptDropTarget(nodes, SYSTEM_IDS.LOCKED, {
+                        dragNodeIds: dragState?.nodeIds,
+                        isExternalFiles: Boolean(e.dataTransfer?.types?.includes("Files")),
+                        isAdminAuthenticated: adminSession.authenticated,
+                        unlockedFolderIds: adminSession.unlockedVfsIds,
+                      });
+                      if (dropCheck.allowed) {
+                        e.preventDefault();
+                        setDropTargetId(SYSTEM_IDS.LOCKED);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dropTargetId === SYSTEM_IDS.LOCKED) setDropTargetId(null);
+                    }}
+                    onDrop={(e) => handleDropOnFolder(e, SYSTEM_IDS.LOCKED)}
                     onClick={() => handleSelectLocation(SYSTEM_IDS.LOCKED)}
                     className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[9px] text-[12.5px] font-medium text-left transition-colors ${
-                      activeLocationId === SYSTEM_IDS.LOCKED
+                      dropTargetId === SYSTEM_IDS.LOCKED || recentDropFolderId === SYSTEM_IDS.LOCKED
+                        ? "bg-[var(--accent-primary)]/25 ring-1 ring-[var(--accent-primary)]"
+                        : activeLocationId === SYSTEM_IDS.LOCKED
                         ? "bg-[var(--accent-primary)]/16 text-[var(--accent-primary)]"
                         : "hover:bg-black/6 dark:hover:bg-white/10"
                     }`}
@@ -330,7 +398,7 @@ export default function FinderSidebar({
                     ) : (
                       <Lock className="w-4 h-4 shrink-0 text-amber-500" />
                     )}
-                    <span className="truncate">{nodes[SYSTEM_IDS.LOCKED]?.name || "Locked Folder"}</span>
+                    <span className="truncate flex-1">{nodes[SYSTEM_IDS.LOCKED]?.name || "Locked Folder"}</span>
                   </button>
                 </li>
               )}

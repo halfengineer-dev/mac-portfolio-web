@@ -9,6 +9,7 @@ import { recordAudit, recordVersion } from "./authService.js";
 import { getKv, queryAll, queryOne, runInTransaction, setKv } from "./db.js";
 import { compilePayload, invalidatePublishedCache, mapFinderDocumentForPayload } from "./publisher.js";
 import {
+  detectBinaryFileType,
   hashPassword,
   sanitizeMarkdownText,
   sanitizeOptionalUrl,
@@ -786,26 +787,257 @@ export async function deleteResumeVersion(db, config, resumeId, user, context = 
 }
 
 // ---------------------------------------------------------------------------
-// Finder Folders & Documents (Draft vs Published, Rename, Move, Duplicate)
+// Finder Folders & Documents (Permissions, Uploads, Move, Rename, Delete)
 // ---------------------------------------------------------------------------
-export async function createFinderFolder(db, body, user, context = {}) {
-  const name = sanitizePlainText(body.name, 80);
-  if (!name) throw Object.assign(new Error("Folder name is required."), { statusCode: 400 });
-  const id = `folder-${crypto.randomUUID().slice(0, 8)}`;
-  const slug = sanitizeSlug(`${name}-${id.slice(-4)}`);
-  const orderRow = await queryOne(db, "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_folders");
+function normalizeFinderItemName(rawName, maxLen = 140) {
+  const cleaned = sanitizePlainText(rawName, maxLen).replace(/[/\\]+/g, "-");
+  if (!cleaned || cleaned === "." || cleaned === ".." || cleaned.includes("..")) {
+    return "";
+  }
+  return cleaned;
+}
+
+function buildLockedFileEndpoint(docId) {
+  return `/api/public/finder/locked/file/${encodeURIComponent(docId)}`;
+}
+
+async function resolveUniqueFinderFilename(dbOrClient, folderId, baseName, excludeDocId = null) {
+  const existingRows = await queryAll(
+    dbOrClient,
+    "SELECT id, name FROM finder_documents WHERE folder_id = $1",
+    [folderId]
+  );
+  const usedNames = new Set(
+    existingRows
+      .filter((r) => !excludeDocId || r.id !== excludeDocId)
+      .map((r) => r.name.toLowerCase())
+  );
+  if (!usedNames.has(baseName.toLowerCase())) return baseName;
+  const ext = path.extname(baseName);
+  const stem = ext ? baseName.slice(0, -ext.length) : baseName;
+  let counter = 2;
+  let candidate = `${stem} (${counter})${ext}`;
+  while (usedNames.has(candidate.toLowerCase())) {
+    counter += 1;
+    candidate = `${stem} (${counter})${ext}`;
+  }
+  return candidate;
+}
+
+async function resolveUniqueFinderFolderName(dbOrClient, parentId, baseName, excludeFolderId = null) {
+  const existingRows = parentId
+    ? await queryAll(dbOrClient, "SELECT id, name FROM finder_folders WHERE parent_id = $1", [parentId])
+    : await queryAll(dbOrClient, "SELECT id, name FROM finder_folders WHERE parent_id IS NULL");
+  const usedNames = new Set(
+    existingRows
+      .filter((r) => !excludeFolderId || r.id !== excludeFolderId)
+      .map((r) => r.name.toLowerCase())
+  );
+  if (!usedNames.has(baseName.toLowerCase())) return baseName;
+  let counter = 2;
+  let candidate = `${baseName} (${counter})`;
+  while (usedNames.has(candidate.toLowerCase())) {
+    counter += 1;
+    candidate = `${baseName} (${counter})`;
+  }
+  return candidate;
+}
+
+export async function getAdminFinderPermissions(db, sessionId) {
+  const [folders, unlocks] = await Promise.all([
+    queryAll(db, "SELECT id, parent_id, name, location_type, is_locked, allow_admin_edit, is_system FROM finder_folders"),
+    sessionId
+      ? queryAll(db, "SELECT folder_id, unlocked_by, unlocked_at FROM admin_folder_unlocks WHERE session_id = $1", [
+          sessionId,
+        ])
+      : [],
+  ]);
+
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const explicitSet = new Set(unlocks.map((u) => u.folder_id));
+  const effectiveSet = new Set();
+
+  function isEffectivelyUnlocked(folderId) {
+    if (!folderId) return false;
+    let cur = byId.get(folderId);
+    if (!cur || cur.allow_admin_edit === false) return false;
+    if (explicitSet.has(cur.id)) return true;
+    // An explicitly locked folder never inherits unlocked state from its parent
+    if (cur.is_locked) return false;
+    const seen = new Set([cur.id]);
+    while (cur && cur.parent_id) {
+      if (seen.has(cur.parent_id)) break;
+      seen.add(cur.parent_id);
+      const parent = byId.get(cur.parent_id);
+      if (!parent || parent.allow_admin_edit === false) return false;
+      if (explicitSet.has(parent.id)) return true;
+      if (parent.is_locked) return false;
+      cur = parent;
+    }
+    return false;
+  }
+
+  for (const f of folders) {
+    if (isEffectivelyUnlocked(f.id)) {
+      effectiveSet.add(f.id);
+    }
+  }
+
+  return {
+    explicitUnlockedIds: Array.from(explicitSet),
+    effectiveUnlockedIds: Array.from(effectiveSet),
+  };
+}
+
+export async function isFolderUnlockedForAdminSession(db, sessionId, folderId) {
+  if (!sessionId || !folderId) return false;
+  const perms = await getAdminFinderPermissions(db, sessionId);
+  return perms.effectiveUnlockedIds.includes(folderId);
+}
+
+export async function assertAdminFolderUnlocked(db, sessionId, folderId, actionLabel = "modify") {
+  const folder = await queryOne(db, "SELECT id, name, allow_admin_edit FROM finder_folders WHERE id = $1", [
+    folderId,
+  ]);
+  if (!folder) {
+    throw Object.assign(new Error("Target Finder folder not found."), { statusCode: 404 });
+  }
+  if (folder.allow_admin_edit === false) {
+    throw Object.assign(new Error(`Folder "${folder.name}" is system-protected and cannot be modified.`), {
+      statusCode: 403,
+      code: "FOLDER_PROTECTED",
+    });
+  }
+  const unlocked = await isFolderUnlockedForAdminSession(db, sessionId, folderId);
+  if (!unlocked) {
+    throw Object.assign(
+      new Error(`Folder "${folder.name}" is locked. Unlock it as Admin before attempting to ${actionLabel}.`),
+      { statusCode: 403, code: "FOLDER_LOCKED" }
+    );
+  }
+  return folder;
+}
+
+export async function unlockFolderForAdminSession(
+  db,
+  sessionId,
+  folderId,
+  { password } = {},
+  user,
+  context = {}
+) {
+  if (!sessionId) {
+    throw Object.assign(new Error("Active admin session required to unlock folders."), { statusCode: 401 });
+  }
+  const folder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [folderId]);
+  if (!folder) throw Object.assign(new Error("Finder folder not found."), { statusCode: 404 });
+  if (folder.allow_admin_edit === false) {
+    throw Object.assign(new Error("This system folder cannot be unlocked for editing."), { statusCode: 403 });
+  }
+
+  let lockedFolderResult = null;
+  if (folder.is_locked) {
+    if (!password) {
+      throw Object.assign(new Error("Folder password is required to unlock this protected folder."), {
+        statusCode: 401,
+        code: "PASSWORD_REQUIRED",
+      });
+    }
+    const unlocked = await unlockLockedFolder(db, password);
+    if (!unlocked.ok) {
+      throw Object.assign(new Error("Incorrect folder password."), { statusCode: 401, code: "INVALID_PASSWORD" });
+    }
+    lockedFolderResult = unlocked;
+  }
+
   await db.query(
-    `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,FALSE)`,
+    `INSERT INTO admin_folder_unlocks (session_id, folder_id, unlocked_by, unlocked_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (session_id, folder_id) DO UPDATE SET unlocked_by = EXCLUDED.unlocked_by, unlocked_at = NOW()`,
+    [sessionId, folderId, user?.username || user?.id || "admin"]
+  );
+
+  await recordAudit(db, {
+    user,
+    action: "finder.admin_folder_unlock",
+    resourceType: "finder_folder",
+    resourceId: folderId,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { folderId, folderName: folder.name, isLockedFolder: Boolean(folder.is_locked) },
+  });
+
+  const permissions = await getAdminFinderPermissions(db, sessionId);
+  return {
+    folder,
+    permissions,
+    lockedFolder: lockedFolderResult,
+  };
+}
+
+export async function lockFolderForAdminSession(db, sessionId, folderId, user, context = {}) {
+  if (!sessionId) {
+    throw Object.assign(new Error("Active admin session required."), { statusCode: 401 });
+  }
+  const folder = await queryOne(db, "SELECT id, name FROM finder_folders WHERE id = $1", [folderId]);
+  if (!folder) throw Object.assign(new Error("Finder folder not found."), { statusCode: 404 });
+
+  await db.query("DELETE FROM admin_folder_unlocks WHERE session_id = $1 AND folder_id = $2", [
+    sessionId,
+    folderId,
+  ]);
+  await recordAudit(db, {
+    user,
+    action: "finder.admin_folder_lock",
+    resourceType: "finder_folder",
+    resourceId: folderId,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { folderId, folderName: folder.name },
+  });
+  const permissions = await getAdminFinderPermissions(db, sessionId);
+  return { folderId, permissions };
+}
+
+export async function createFinderFolder(db, body, user, context = {}) {
+  const name = normalizeFinderItemName(body.name, 80);
+  if (!name) throw Object.assign(new Error("Folder name is required."), { statusCode: 400 });
+
+  const parentId = body.parentId || null;
+  if (parentId) {
+    const parent = await queryOne(db, "SELECT id, is_locked, allow_admin_edit FROM finder_folders WHERE id = $1", [
+      parentId,
+    ]);
+    if (!parent) throw Object.assign(new Error("Parent folder not found."), { statusCode: 404 });
+    if (body.requireUnlock && context.sessionId) {
+      await assertAdminFolderUnlocked(db, context.sessionId, parentId, "create subfolders");
+    }
+  } else if (body.requireUnlock) {
+    throw Object.assign(new Error("Target parent folder is required when creating folders in Finder."), {
+      statusCode: 400,
+    });
+  }
+
+  const finalName = await resolveUniqueFinderFolderName(db, parentId, name);
+  const id = `folder-${crypto.randomUUID().slice(0, 8)}`;
+  const slug = sanitizeSlug(`${finalName}-${id.slice(-4)}`);
+  const orderRow = await queryOne(db, "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_folders");
+  const actor = user?.username || user?.id || "admin";
+
+  await db.query(
+    `INSERT INTO finder_folders (id, slug, parent_id, name, location_type, icon, display_order, visible, is_system, created_by, updated_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,FALSE,$9,$10)`,
     [
       id,
       slug,
-      body.parentId || null,
-      name,
+      parentId,
+      finalName,
       sanitizeSlug(body.locationType || slug, "custom"),
       sanitizeOptionalUrl(body.icon) || "/images/folder.png",
       (orderRow?.mx ?? -1) + 1,
       body.visible !== false,
+      actor,
+      actor,
     ]
   );
   await recordAudit(db, {
@@ -815,7 +1047,9 @@ export async function createFinderFolder(db, body, user, context = {}) {
     resourceId: id,
     ip: context.ip,
     userAgent: context.userAgent,
+    details: { folderId: id, parentId, name: finalName },
   });
+  invalidatePublishedCache(db);
   return queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [id]);
 }
 
@@ -854,7 +1088,7 @@ export async function upsertFinderDocument(db, body, user, context = {}) {
   const id = body.id ? sanitizeSlug(body.id) : `doc-${crypto.randomUUID().slice(0, 8)}`;
   const prev = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [id]);
   const slug = prev?.slug || sanitizeSlug(`${name}-${id.slice(-4)}`);
-  const fileType = ["txt", "md", "pdf", "json", "img", "url"].includes(body.fileType)
+  const fileType = ["txt", "md", "pdf", "json", "img", "audio", "video", "url"].includes(body.fileType)
     ? body.fileType
     : prev?.file_type || "txt";
 
@@ -992,7 +1226,23 @@ export async function duplicateFinderDocument(db, docId, user, context = {}) {
 export async function deleteFinderDocument(db, docId, user, context = {}, config = null) {
   const prev = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [docId]);
   if (!prev) throw Object.assign(new Error("Finder document not found."), { statusCode: 404 });
+  if (context.requireUnlock && context.sessionId) {
+    await assertAdminFolderUnlocked(db, context.sessionId, prev.folder_id, "delete files in this folder");
+  }
+
   await db.query("DELETE FROM finder_documents WHERE id = $1", [docId]);
+
+  if (prev.media_asset_id) {
+    const otherDocs = await queryOne(
+      db,
+      "SELECT COUNT(*)::int AS cnt FROM finder_documents WHERE media_asset_id = $1 OR storage_key = $2",
+      [prev.media_asset_id, prev.storage_key || ""]
+    );
+    if ((otherDocs?.cnt || 0) === 0) {
+      await db.query("DELETE FROM media_assets WHERE id = $1", [prev.media_asset_id]);
+    }
+  }
+
   if (config?.uploadDir && prev.storage_key) {
     const stillUsed = await queryOne(
       db,
@@ -1019,122 +1269,625 @@ export async function deleteFinderDocument(db, docId, user, context = {}, config
     resourceId: docId,
     ip: context.ip,
     userAgent: context.userAgent,
+    details: { folderId: prev.folder_id, sourceFolderId: prev.folder_id, destinationFolderId: null, filename: prev.name },
   });
+  invalidatePublishedCache(db);
+}
+
+function classifyUploadSpec(filename, buffer, config) {
+  const ext = path.extname(filename || "").toLowerCase();
+  const isPdf = ext === ".pdf";
+  const isDocText = [".txt", ".md", ".json"].includes(ext);
+  const isImage = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"].includes(ext);
+  const isVideoExt = [".mp4", ".mov"].includes(ext);
+  const isAudioExt = [".mp3", ".m4a", ".aac", ".ogg", ".wav", ".flac"].includes(ext);
+  const isWebm = ext === ".webm";
+
+  let detectedWebmKind = "audio";
+  if (isWebm && Buffer.isBuffer(buffer)) {
+    const sig = detectBinaryFileType(buffer, ".webm");
+    if (sig.valid && sig.kind === "video") detectedWebmKind = "video";
+  }
+
+  if (!isPdf && !isDocText && !isImage && !isVideoExt && !isAudioExt && !isWebm) {
+    throw Object.assign(
+      new Error(
+        `Unsupported Finder file type '${ext || "unknown"}'. Allowed: PDF, PNG, JPG, WebP, GIF, AVIF, SVG, MP4, MOV, WebM, MP3, M4A, WAV, OGG, FLAC, TXT, MD, JSON.`
+      ),
+      { statusCode: 400 }
+    );
+  }
+
+  const allowedKind = isPdf
+    ? "pdf"
+    : isDocText
+    ? "doc"
+    : isImage
+    ? "image"
+    : isVideoExt || (isWebm && detectedWebmKind === "video")
+    ? "video"
+    : "audio";
+
+  const maxBytes = isPdf
+    ? config.limits.finderPdfBytes || config.limits.resumeBytes
+    : isDocText
+    ? config.limits.documentBytes
+    : allowedKind === "image"
+    ? config.limits.imageBytes
+    : allowedKind === "video"
+    ? config.limits.videoBytes || 100 * 1024 * 1024
+    : config.limits.audioBytes;
+
+  const fileType = isPdf
+    ? "pdf"
+    : allowedKind === "image"
+    ? "img"
+    : allowedKind === "video"
+    ? "video"
+    : allowedKind === "audio"
+    ? "audio"
+    : ext.slice(1);
+
+  return { ext, allowedKind, maxBytes, fileType, isPdf, isDocText, isImage };
 }
 
 export async function uploadFinderDocument(
   db,
   config,
-  { file, folderId, name, subtitle, visible = true, publishNow = true },
+  {
+    file,
+    folderId,
+    name,
+    subtitle,
+    visible = true,
+    publishNow = true,
+    conflictMode = "ask", // 'ask' | 'replace' | 'keepBoth'
+    requireUnlock = false,
+  },
   user,
   context = {}
 ) {
   if (!folderId) throw Object.assign(new Error("Target folderId is required."), { statusCode: 400 });
   const folder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [folderId]);
   if (!folder) throw Object.assign(new Error("Target Finder folder not found."), { statusCode: 404 });
+  if (folder.allow_admin_edit === false) {
+    throw Object.assign(new Error(`Folder "${folder.name}" cannot accept uploads.`), { statusCode: 403 });
+  }
+  if (requireUnlock) {
+    await assertAdminFolderUnlocked(db, context.sessionId, folderId, "upload files into this folder");
+  }
 
-  const ext = path.extname(file.filename || "").toLowerCase();
-  const isPdf = ext === ".pdf";
-  const isDocText = [".txt", ".md", ".json"].includes(ext);
-  const isImage = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"].includes(ext);
-  if (!isPdf && !isDocText && !isImage) {
+  const requestedBase = normalizeFinderItemName(name || path.basename(file.filename || "file"), 140);
+  if (!requestedBase) {
+    throw Object.assign(new Error("Invalid filename."), { statusCode: 400 });
+  }
+
+  const existingDuplicate = await queryOne(
+    db,
+    "SELECT * FROM finder_documents WHERE folder_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1",
+    [folderId, requestedBase]
+  );
+
+  if (existingDuplicate && conflictMode === "ask") {
     throw Object.assign(
-      new Error(`Unsupported Finder file type '${ext || "unknown"}'. Allowed: PDF, PNG, JPG, WebP, GIF, AVIF, SVG, TXT, MD, JSON.`),
-      { statusCode: 400 }
+      new Error(`A file named "${existingDuplicate.name}" already exists in "${folder.name}".`),
+      {
+        statusCode: 409,
+        code: "DUPLICATE_FILENAME",
+        existingId: existingDuplicate.id,
+        existingName: existingDuplicate.name,
+      }
     );
   }
 
-  const allowedKind = isPdf ? "pdf" : isDocText ? "doc" : "image";
-  const maxBytes = isPdf
-    ? config.limits.finderPdfBytes || config.limits.resumeBytes
-    : isDocText
-    ? config.limits.documentBytes
-    : config.limits.imageBytes;
-
+  const spec = classifyUploadSpec(file.filename || requestedBase, file.buffer, config);
   const saved = saveUploadedFile({
     uploadDir: config.uploadDir,
     category: folder.is_locked ? "locked" : "finder",
-    originalFilename: file.filename,
+    originalFilename: file.filename || requestedBase,
     buffer: file.buffer,
-    allowedKind,
-    maxBytes,
+    allowedKind: spec.allowedKind,
+    maxBytes: spec.maxBytes,
   });
 
-  const id = `doc-${crypto.randomUUID().slice(0, 8)}`;
-  const displayName = sanitizePlainText(name || saved.filename, 140) || saved.filename;
-  const slug = sanitizeSlug(`${displayName}-${id.slice(-4)}`);
-  const fileType = isPdf ? "pdf" : isImage ? "img" : ext.slice(1);
-  const textContent = isDocText ? sanitizeMarkdownText(file.buffer.toString("utf8"), 200000) : "";
+  const replacingDoc = existingDuplicate && conflictMode === "replace" ? existingDuplicate : null;
+  const docId = replacingDoc ? replacingDoc.id : `doc-${crypto.randomUUID().slice(0, 8)}`;
+  const finalName = replacingDoc
+    ? replacingDoc.name
+    : conflictMode === "keepBoth" && existingDuplicate
+    ? await resolveUniqueFinderFilename(db, folderId, requestedBase)
+    : requestedBase;
 
-  const lockedFileEndpoint = `/api/public/finder/locked/file/${encodeURIComponent(id)}`;
-  const urlHref = isPdf ? (folder.is_locked ? lockedFileEndpoint : saved.publicUrl) : null;
-  const imageUrl = isImage ? (folder.is_locked ? lockedFileEndpoint : saved.publicUrl) : null;
+  const slug = replacingDoc?.slug || sanitizeSlug(`${finalName}-${docId.slice(-4)}`);
+  const textContent = spec.isDocText ? sanitizeMarkdownText(file.buffer.toString("utf8"), 200000) : "";
 
-  const orderRow = await queryOne(
-    db,
-    "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_documents WHERE folder_id = $1",
-    [folderId]
-  );
-  const displayOrder = (orderRow?.mx ?? -1) + 1;
+  const lockedFileEndpoint = buildLockedFileEndpoint(docId);
+  const urlHref = folder.is_locked
+    ? spec.fileType !== "img"
+      ? lockedFileEndpoint
+      : null
+    : spec.fileType === "img"
+    ? null
+    : saved.publicUrl;
+  const imageUrl = spec.isImage ? (folder.is_locked ? lockedFileEndpoint : saved.publicUrl) : null;
+  const mediaPublicUrl = folder.is_locked ? lockedFileEndpoint : saved.publicUrl;
+  const actor = user?.username || user?.id || "admin";
+
   const status = publishNow ? "published" : "draft";
   const publishedContent = publishNow ? textContent : "";
 
-  await db.query(
-    `INSERT INTO finder_documents (
-      id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
-      mime_type, storage_key, url_href, internal_url, image_url, metadata_json,
-      display_order, visible, status, updated_at
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,$12,$13::jsonb,$14,$15,$16,NOW())`,
-    [
-      id,
-      slug,
-      folderId,
-      displayName,
-      fileType,
-      sanitizePlainText(subtitle || (folder.is_locked ? "Protected Document" : ""), 240),
-      textContent,
-      publishedContent,
-      saved.mimeType,
-      saved.storageKey,
-      urlHref,
-      imageUrl,
-      JSON.stringify({
-        fileSize: saved.fileSize,
-        sha256: saved.sha256,
-        width: saved.width,
-        height: saved.height,
-        isLockedAsset: Boolean(folder.is_locked),
-      }),
-      displayOrder,
-      visible !== false,
-      status,
-    ]
-  );
+  let created;
+  try {
+    created = await runInTransaction(db, async (client) => {
+      await client.query(
+        `INSERT INTO media_assets (id, filename, display_label, mime_type, file_size, width, height, storage_key, public_url, alt_text, category, sha256)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          saved.id,
+          finalName,
+          sanitizePlainText(finalName, 140),
+          saved.mimeType,
+          saved.fileSize,
+          saved.width,
+          saved.height,
+          saved.storageKey,
+          mediaPublicUrl,
+          sanitizePlainText(subtitle || finalName, 240),
+          folder.is_locked ? "locked" : "finder",
+          saved.sha256,
+        ]
+      );
 
-  const created = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [id]);
+      if (replacingDoc) {
+        await client.query(
+          `UPDATE finder_documents
+           SET name = $1, file_type = $2, subtitle = $3, draft_content = $4, published_content = $5,
+               mime_type = $6, storage_key = $7, storage_provider = 'local', media_asset_id = $8,
+               url_href = $9, image_url = $10, source_type = 'admin', updated_by = $11,
+               metadata_json = $12::jsonb, visible = $13, status = $14, updated_at = NOW()
+           WHERE id = $15`,
+          [
+            finalName,
+            spec.fileType,
+            sanitizePlainText(subtitle || replacingDoc.subtitle || (folder.is_locked ? "Protected Document" : ""), 240),
+            textContent,
+            publishedContent,
+            saved.mimeType,
+            saved.storageKey,
+            saved.id,
+            urlHref,
+            imageUrl,
+            actor,
+            JSON.stringify({
+              fileSize: saved.fileSize,
+              sha256: saved.sha256,
+              width: saved.width,
+              height: saved.height,
+              isLockedAsset: Boolean(folder.is_locked),
+            }),
+            visible !== false,
+            status,
+            docId,
+          ]
+        );
+      } else {
+        const orderRow = await queryOne(
+          client,
+          "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_documents WHERE folder_id = $1",
+          [folderId]
+        );
+        const displayOrder = (orderRow?.mx ?? -1) + 1;
+        await client.query(
+          `INSERT INTO finder_documents (
+            id, slug, folder_id, name, file_type, subtitle, draft_content, published_content,
+            mime_type, storage_key, storage_provider, media_asset_id, url_href, internal_url, image_url,
+            source_type, created_by, updated_by, metadata_json, display_order, visible, status, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'local',$11,$12,NULL,$13,'admin',$14,$15,$16::jsonb,$17,$18,$19,NOW())`,
+          [
+            docId,
+            slug,
+            folderId,
+            finalName,
+            spec.fileType,
+            sanitizePlainText(subtitle || (folder.is_locked ? "Protected Document" : ""), 240),
+            textContent,
+            publishedContent,
+            saved.mimeType,
+            saved.storageKey,
+            saved.id,
+            urlHref,
+            imageUrl,
+            actor,
+            actor,
+            JSON.stringify({
+              fileSize: saved.fileSize,
+              sha256: saved.sha256,
+              width: saved.width,
+              height: saved.height,
+              isLockedAsset: Boolean(folder.is_locked),
+            }),
+            displayOrder,
+            visible !== false,
+            status,
+          ]
+        );
+      }
+
+      if (replacingDoc?.media_asset_id) {
+        await client.query("DELETE FROM media_assets WHERE id = $1", [replacingDoc.media_asset_id]);
+      }
+
+      return queryOne(client, "SELECT * FROM finder_documents WHERE id = $1", [docId]);
+    });
+  } catch (err) {
+    // Guarantee binary upload is cleaned up if DB transaction fails
+    deleteStoredFileIfExists(config.uploadDir, saved.storageKey);
+    throw err;
+  }
+
+  // Clean up old replaced file only after transaction commits cleanly
+  if (replacingDoc?.storage_key && replacingDoc.storage_key !== saved.storageKey) {
+    deleteStoredFileIfExists(config.uploadDir, replacingDoc.storage_key);
+  }
+
   await recordVersion(db, {
     entityType: "finder_document",
-    entityId: id,
+    entityId: docId,
     operation: publishNow ? "publish" : "create",
-    summary: `Uploaded "${displayName}" to ${folder.name}`,
-    previous: null,
+    summary: `${replacingDoc ? "Replaced" : "Uploaded"} "${finalName}" in ${folder.name}`,
+    previous: replacingDoc,
     next: created,
     user,
   });
   await recordAudit(db, {
     user,
-    action: "finder.doc_upload",
+    action: replacingDoc ? "finder.doc_replace" : "finder.doc_upload",
     resourceType: "finder_document",
-    resourceId: id,
+    resourceId: docId,
     ip: context.ip,
     userAgent: context.userAgent,
-    details: { folderId, folderName: folder.name, filename: displayName, fileType, fileSize: saved.fileSize },
+    details: {
+      folderId,
+      sourceFolderId: null,
+      destinationFolderId: folderId,
+      filename: finalName,
+      fileType: spec.fileType,
+      fileSize: saved.fileSize,
+      mediaAssetId: saved.id,
+      conflictMode,
+    },
   });
 
   if (publishNow) {
     invalidatePublishedCache(db);
   }
   return created;
+}
+
+export async function moveFinderItems(
+  db,
+  { itemIds = [], targetFolderId, conflictMode = "ask", requireUnlock = true },
+  user,
+  context = {}
+) {
+  if (!Array.isArray(itemIds) || itemIds.length === 0) {
+    throw Object.assign(new Error("At least one item ID is required."), { statusCode: 400 });
+  }
+  if (!targetFolderId) {
+    throw Object.assign(new Error("Destination folderId is required."), { statusCode: 400 });
+  }
+
+  const targetFolder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [targetFolderId]);
+  if (!targetFolder) throw Object.assign(new Error("Destination folder not found."), { statusCode: 404 });
+  if (targetFolder.allow_admin_edit === false) {
+    throw Object.assign(new Error(`Destination "${targetFolder.name}" cannot receive moved items.`), {
+      statusCode: 403,
+    });
+  }
+  if (requireUnlock) {
+    await assertAdminFolderUnlocked(db, context.sessionId, targetFolderId, "move items into this folder");
+  }
+
+  const allFolders = await queryAll(db, "SELECT * FROM finder_folders");
+  const folderMap = new Map(allFolders.map((f) => [f.id, f]));
+  const isDescendant = (candidateParentId, ancestorId) => {
+    let cur = folderMap.get(candidateParentId);
+    const seen = new Set();
+    while (cur) {
+      if (cur.id === ancestorId) return true;
+      if (!cur.parent_id || seen.has(cur.parent_id)) break;
+      seen.add(cur.parent_id);
+      cur = folderMap.get(cur.parent_id);
+    }
+    return false;
+  };
+
+  const movedItems = [];
+  const actor = user?.username || user?.id || "admin";
+
+  await runInTransaction(db, async (client) => {
+    for (const rawId of itemIds) {
+      const id = String(rawId || "");
+      if (!id) continue;
+
+      const doc = await queryOne(client, "SELECT * FROM finder_documents WHERE id = $1", [id]);
+      if (doc) {
+        if (doc.folder_id === targetFolderId) {
+          movedItems.push({ type: "document", item: doc });
+          continue;
+        }
+        if (requireUnlock) {
+          await assertAdminFolderUnlocked(db, context.sessionId, doc.folder_id, "move items out of this folder");
+        }
+        const sourceFolder = folderMap.get(doc.folder_id);
+        if (Boolean(sourceFolder?.is_locked) !== Boolean(targetFolder.is_locked) && doc.storage_key) {
+          throw Object.assign(
+            new Error(
+              "Stored binary files cannot cross between Locked Folder and public portfolio folders; copy/re-upload instead."
+            ),
+            { statusCode: 400 }
+          );
+        }
+
+        const dupDoc = await queryOne(
+          client,
+          "SELECT id, name FROM finder_documents WHERE folder_id = $1 AND LOWER(name) = LOWER($2) AND id <> $3 LIMIT 1",
+          [targetFolderId, doc.name, doc.id]
+        );
+        if (dupDoc && conflictMode === "ask") {
+          throw Object.assign(
+            new Error(`"${dupDoc.name}" already exists in "${targetFolder.name}".`),
+            { statusCode: 409, code: "DUPLICATE_FILENAME", existingId: dupDoc.id, existingName: dupDoc.name }
+          );
+        }
+        let nextName = doc.name;
+        if (dupDoc && conflictMode === "keepBoth") {
+          nextName = await resolveUniqueFinderFilename(client, targetFolderId, doc.name, doc.id);
+        } else if (dupDoc && conflictMode === "replace") {
+          await client.query("DELETE FROM finder_documents WHERE id = $1", [dupDoc.id]);
+        }
+
+        const orderRow = await queryOne(
+          client,
+          "SELECT COALESCE(MAX(display_order), -1)::int AS mx FROM finder_documents WHERE folder_id = $1",
+          [targetFolderId]
+        );
+        await client.query(
+          `UPDATE finder_documents
+           SET folder_id = $1, name = $2, display_order = $3, updated_by = $4, updated_at = NOW()
+           WHERE id = $5`,
+          [targetFolderId, nextName, (orderRow?.mx ?? -1) + 1, actor, doc.id]
+        );
+        const updated = await queryOne(client, "SELECT * FROM finder_documents WHERE id = $1", [doc.id]);
+        movedItems.push({ type: "document", item: updated, sourceFolderId: doc.folder_id });
+        continue;
+      }
+
+      const folder = await queryOne(client, "SELECT * FROM finder_folders WHERE id = $1", [id]);
+      if (!folder) {
+        throw Object.assign(new Error(`Item "${id}" not found.`), { statusCode: 404 });
+      }
+      if (folder.is_system) {
+        throw Object.assign(new Error(`System folder "${folder.name}" cannot be moved.`), { statusCode: 403 });
+      }
+      if (folder.id === targetFolderId || isDescendant(targetFolderId, folder.id)) {
+        throw Object.assign(new Error(`Cannot move "${folder.name}" into itself or its subfolder.`), {
+          statusCode: 400,
+        });
+      }
+      if (folder.parent_id && requireUnlock) {
+        await assertAdminFolderUnlocked(db, context.sessionId, folder.parent_id, "move subfolders");
+      }
+
+      const dupFolder = await queryOne(
+        client,
+        "SELECT id, name FROM finder_folders WHERE parent_id = $1 AND LOWER(name) = LOWER($2) AND id <> $3 LIMIT 1",
+        [targetFolderId, folder.name, folder.id]
+      );
+      if (dupFolder && conflictMode === "ask") {
+        throw Object.assign(
+          new Error(`Folder "${dupFolder.name}" already exists in "${targetFolder.name}".`),
+          { statusCode: 409, code: "DUPLICATE_FILENAME", existingId: dupFolder.id, existingName: dupFolder.name }
+        );
+      }
+      const nextFolderName =
+        dupFolder && conflictMode === "keepBoth"
+          ? await resolveUniqueFinderFolderName(client, targetFolderId, folder.name, folder.id)
+          : folder.name;
+
+      await client.query(
+        `UPDATE finder_folders SET parent_id = $1, name = $2, updated_by = $3, updated_at = NOW() WHERE id = $4`,
+        [targetFolderId, nextFolderName, actor, folder.id]
+      );
+      const updatedFolder = await queryOne(client, "SELECT * FROM finder_folders WHERE id = $1", [folder.id]);
+      movedItems.push({ type: "folder", item: updatedFolder, sourceFolderId: folder.parent_id });
+    }
+  });
+
+  for (const entry of movedItems) {
+    await recordAudit(db, {
+      user,
+      action: entry.type === "folder" ? "finder.folder_move" : "finder.doc_move",
+      resourceType: entry.type === "folder" ? "finder_folder" : "finder_document",
+      resourceId: entry.item.id,
+      ip: context.ip,
+      userAgent: context.userAgent,
+      details: {
+        sourceFolderId: entry.sourceFolderId || null,
+        destinationFolderId: targetFolderId,
+        name: entry.item.name,
+      },
+    });
+  }
+
+  invalidatePublishedCache(db);
+  return { movedItems, targetFolderId };
+}
+
+export async function renameFinderItem(
+  db,
+  { itemId, name, requireUnlock = true },
+  user,
+  context = {}
+) {
+  const cleanName = normalizeFinderItemName(name, 140);
+  if (!cleanName) throw Object.assign(new Error("A valid name is required."), { statusCode: 400 });
+  const actor = user?.username || user?.id || "admin";
+
+  const doc = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [itemId]);
+  if (doc) {
+    if (requireUnlock) {
+      await assertAdminFolderUnlocked(db, context.sessionId, doc.folder_id, "rename files in this folder");
+    }
+    const sibling = await queryOne(
+      db,
+      "SELECT id FROM finder_documents WHERE folder_id = $1 AND LOWER(name) = LOWER($2) AND id <> $3 LIMIT 1",
+      [doc.folder_id, cleanName, doc.id]
+    );
+    if (sibling) {
+      throw Object.assign(new Error(`A file named "${cleanName}" already exists here.`), { statusCode: 409 });
+    }
+    await db.query(
+      "UPDATE finder_documents SET name = $1, updated_by = $2, updated_at = NOW() WHERE id = $3",
+      [cleanName, actor, doc.id]
+    );
+    const updated = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [doc.id]);
+    await recordVersion(db, {
+      entityType: "finder_document",
+      entityId: doc.id,
+      operation: "update",
+      summary: `Renamed "${doc.name}" to "${cleanName}"`,
+      previous: doc,
+      next: updated,
+      user,
+    });
+    await recordAudit(db, {
+      user,
+      action: "finder.doc_rename",
+      resourceType: "finder_document",
+      resourceId: doc.id,
+      ip: context.ip,
+      userAgent: context.userAgent,
+      details: { folderId: doc.folder_id, sourceFolderId: doc.folder_id, destinationFolderId: doc.folder_id, oldName: doc.name, newName: cleanName },
+    });
+    invalidatePublishedCache(db);
+    return { type: "document", item: updated };
+  }
+
+  const folder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [itemId]);
+  if (!folder) throw Object.assign(new Error("Item not found."), { statusCode: 404 });
+  if (folder.is_system) {
+    throw Object.assign(new Error(`System folder "${folder.name}" cannot be renamed.`), { statusCode: 403 });
+  }
+  if (requireUnlock) {
+    const checkId = folder.parent_id || folder.id;
+    await assertAdminFolderUnlocked(db, context.sessionId, checkId, "rename folders");
+  }
+  const siblingFolder = folder.parent_id
+    ? await queryOne(
+        db,
+        "SELECT id FROM finder_folders WHERE parent_id = $1 AND LOWER(name) = LOWER($2) AND id <> $3 LIMIT 1",
+        [folder.parent_id, cleanName, folder.id]
+      )
+    : null;
+  if (siblingFolder) {
+    throw Object.assign(new Error(`A folder named "${cleanName}" already exists here.`), { statusCode: 409 });
+  }
+  await db.query("UPDATE finder_folders SET name = $1, updated_by = $2, updated_at = NOW() WHERE id = $3", [
+    cleanName,
+    actor,
+    folder.id,
+  ]);
+  const updatedFolder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [folder.id]);
+  await recordAudit(db, {
+    user,
+    action: "finder.folder_rename",
+    resourceType: "finder_folder",
+    resourceId: folder.id,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { folderId: folder.id, sourceFolderId: folder.parent_id, destinationFolderId: folder.parent_id, oldName: folder.name, newName: cleanName },
+  });
+  invalidatePublishedCache(db);
+  return { type: "folder", item: updatedFolder };
+}
+
+export async function deleteFinderItem(db, config, { itemId, requireUnlock = true }, user, context = {}) {
+  const doc = await queryOne(db, "SELECT * FROM finder_documents WHERE id = $1", [itemId]);
+  if (doc) {
+    await deleteFinderDocument(db, doc.id, user, { ...context, requireUnlock }, config);
+    return { type: "document", id: doc.id };
+  }
+
+  const folder = await queryOne(db, "SELECT * FROM finder_folders WHERE id = $1", [itemId]);
+  if (!folder) throw Object.assign(new Error("Item not found."), { statusCode: 404 });
+  if (folder.is_system) {
+    throw Object.assign(new Error(`System folder "${folder.name}" cannot be deleted.`), { statusCode: 403 });
+  }
+  if (requireUnlock) {
+    await assertAdminFolderUnlocked(
+      db,
+      context.sessionId,
+      folder.parent_id || folder.id,
+      "delete folders in this location"
+    );
+  }
+
+  // Gather all nested folders + docs before ON DELETE CASCADE removes them
+  const allFolders = await queryAll(db, "SELECT id, parent_id FROM finder_folders");
+  const subtreeIds = new Set([folder.id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const f of allFolders) {
+      if (f.parent_id && subtreeIds.has(f.parent_id) && !subtreeIds.has(f.id)) {
+        subtreeIds.add(f.id);
+        changed = true;
+      }
+    }
+  }
+  const affectedDocs = await queryAll(
+    db,
+    "SELECT id, storage_key, media_asset_id FROM finder_documents WHERE folder_id = ANY($1::text[])",
+    [Array.from(subtreeIds)]
+  );
+
+  await db.query("DELETE FROM finder_folders WHERE id = $1", [folder.id]);
+
+  for (const d of affectedDocs) {
+    if (d.media_asset_id) {
+      const stillReferenced = await queryOne(
+        db,
+        "SELECT COUNT(*)::int AS cnt FROM finder_documents WHERE media_asset_id = $1",
+        [d.media_asset_id]
+      );
+      if ((stillReferenced?.cnt || 0) === 0) {
+        await db.query("DELETE FROM media_assets WHERE id = $1", [d.media_asset_id]);
+      }
+    }
+    if (config?.uploadDir && d.storage_key) {
+      const stillUsed = await queryOne(
+        db,
+        "SELECT COUNT(*)::int AS cnt FROM finder_documents WHERE storage_key = $1",
+        [d.storage_key]
+      );
+      if ((stillUsed?.cnt || 0) === 0) {
+        deleteStoredFileIfExists(config.uploadDir, d.storage_key);
+      }
+    }
+  }
+
+  await recordAudit(db, {
+    user,
+    action: "finder.folder_delete",
+    resourceType: "finder_folder",
+    resourceId: folder.id,
+    ip: context.ip,
+    userAgent: context.userAgent,
+    details: { folderId: folder.id, sourceFolderId: folder.parent_id, name: folder.name, removedDocs: affectedDocs.length },
+  });
+  invalidatePublishedCache(db);
+  return { type: "folder", id: folder.id };
 }
 
 export async function unlockLockedFolder(db, password) {
@@ -2297,34 +3050,53 @@ export async function getPortfolioMomentsAnalytics(db) {
 export async function uploadMediaAsset(db, config, { file, category, displayLabel, altText }, user, context = {}) {
   const ext = path.extname(file.filename || "").toLowerCase();
   const isPdf = ext === ".pdf";
-  const isAudio = [".mp3", ".m4a", ".aac", ".ogg", ".wav", ".flac", ".webm"].includes(ext);
+  const isVideoExt = [".mp4", ".mov"].includes(ext);
+  const isWebm = ext === ".webm";
+  let isWebmVideo = false;
+  if (isWebm && Buffer.isBuffer(file.buffer)) {
+    const sig = detectBinaryFileType(file.buffer, ".webm");
+    isWebmVideo = Boolean(sig.valid && sig.kind === "video");
+  }
+  const isVideo = isVideoExt || isWebmVideo;
+  const isAudio = [".mp3", ".m4a", ".aac", ".ogg", ".wav", ".flac"].includes(ext) || (isWebm && !isWebmVideo);
   const saved = saveUploadedFile({
     uploadDir: config.uploadDir,
     category: category || "media",
     originalFilename: file.filename,
     buffer: file.buffer,
-    allowedKind: isPdf ? "pdf" : isAudio ? "audio" : "image",
-    maxBytes: isPdf ? config.limits.resumeBytes : isAudio ? config.limits.audioBytes : config.limits.imageBytes,
+    allowedKind: isPdf ? "pdf" : isVideo ? "video" : isAudio ? "audio" : "image",
+    maxBytes: isPdf
+      ? config.limits.resumeBytes
+      : isVideo
+      ? config.limits.videoBytes || 100 * 1024 * 1024
+      : isAudio
+      ? config.limits.audioBytes
+      : config.limits.imageBytes,
   });
 
-  await db.query(
-    `INSERT INTO media_assets (id, filename, display_label, mime_type, file_size, width, height, storage_key, public_url, alt_text, category, sha256)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-    [
-      saved.id,
-      saved.filename,
-      sanitizePlainText(displayLabel || saved.filename, 140),
-      saved.mimeType,
-      saved.fileSize,
-      saved.width,
-      saved.height,
-      saved.storageKey,
-      saved.publicUrl,
-      sanitizePlainText(altText || "", 240),
-      sanitizeSlug(category || "general"),
-      saved.sha256,
-    ]
-  );
+  try {
+    await db.query(
+      `INSERT INTO media_assets (id, filename, display_label, mime_type, file_size, width, height, storage_key, public_url, alt_text, category, sha256)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [
+        saved.id,
+        saved.filename,
+        sanitizePlainText(displayLabel || saved.filename, 140),
+        saved.mimeType,
+        saved.fileSize,
+        saved.width,
+        saved.height,
+        saved.storageKey,
+        saved.publicUrl,
+        sanitizePlainText(altText || "", 240),
+        sanitizeSlug(category || "general"),
+        saved.sha256,
+      ]
+    );
+  } catch (err) {
+    deleteStoredFileIfExists(config.uploadDir, saved.storageKey);
+    throw err;
+  }
 
   await recordAudit(db, {
     user,
@@ -2339,7 +3111,7 @@ export async function uploadMediaAsset(db, config, { file, category, displayLabe
   return queryOne(db, "SELECT * FROM media_assets WHERE id = $1", [saved.id]);
 }
 
-export async function findMediaAssetReferences(db, publicUrl) {
+export async function findMediaAssetReferences(db, publicUrl, assetId = null) {
   const refs = [];
   const payload = await compilePayload(db, { mode: "draft" });
   const serialized = JSON.stringify(payload);
@@ -2350,6 +3122,16 @@ export async function findMediaAssetReferences(db, publicUrl) {
     if (JSON.stringify(payload.music).includes(publicUrl)) refs.push("Music Library");
     if (JSON.stringify(payload.finder).includes(publicUrl)) refs.push("Finder Documents");
     if (JSON.stringify(payload.seo).includes(publicUrl)) refs.push("SEO Metadata");
+  }
+  if (assetId && !refs.includes("Finder Documents")) {
+    const linked = await queryOne(
+      db,
+      "SELECT COUNT(*)::int AS cnt FROM finder_documents WHERE media_asset_id = $1",
+      [assetId]
+    );
+    if ((linked?.cnt || 0) > 0) {
+      refs.push("Finder Documents");
+    }
   }
   return refs;
 }
@@ -2370,17 +3152,22 @@ export async function listMediaAssetsWithUsage(db, { category, query, limit = 40
   params.push(Math.min(100, Math.max(1, Number(limit) || 40)));
   params.push(Math.max(0, Number(offset) || 0));
 
-  const rows = await queryAll(
-    db,
-    `SELECT * FROM media_assets ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
-    params
-  );
+  const [rows, finderMediaRows] = await Promise.all([
+    queryAll(
+      db,
+      `SELECT * FROM media_assets ${where} ORDER BY created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    ),
+    queryAll(db, "SELECT id, media_asset_id FROM finder_documents WHERE media_asset_id IS NOT NULL"),
+  ]);
 
+  const finderDocByAssetId = new Map(finderMediaRows.map((d) => [d.media_asset_id, d.id]));
   const payloadStr = JSON.stringify(await compilePayload(db, { mode: "draft" }));
   const items = rows.map((r) => ({
     ...r,
     fileSize: Number(r.file_size),
-    inUse: payloadStr.includes(r.public_url),
+    finderDocumentId: finderDocByAssetId.get(r.id) || null,
+    inUse: payloadStr.includes(r.public_url) || finderDocByAssetId.has(r.id),
   }));
 
   return { items, total: totalRow?.cnt || 0 };
@@ -2390,7 +3177,7 @@ export async function deleteMediaAsset(db, config, assetId, { force = false }, u
   const asset = await queryOne(db, "SELECT * FROM media_assets WHERE id = $1", [assetId]);
   if (!asset) throw Object.assign(new Error("Media asset not found."), { statusCode: 404 });
 
-  const refs = await findMediaAssetReferences(db, asset.public_url);
+  const refs = await findMediaAssetReferences(db, asset.public_url, asset.id);
   if (refs.length > 0 && !force) {
     throw Object.assign(
       new Error(`Asset is referenced by: ${refs.join(", ")}. Confirm forced removal before deleting.`),

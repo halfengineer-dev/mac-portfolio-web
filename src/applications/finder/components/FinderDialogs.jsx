@@ -11,6 +11,11 @@ export function FinderConflictDialog() {
 
   const first = conflictDialog.conflictingItems?.[0];
   const count = conflictDialog.conflictingItems?.length || 1;
+  const canReplace = !(
+    conflictDialog.mode === "upload" &&
+    Array.isArray(conflictDialog.pendingUploads) &&
+    conflictDialog.pendingUploads.some((p) => p.existingIsSystem)
+  );
 
   return (
     <div
@@ -29,7 +34,9 @@ export function FinderConflictDialog() {
                 : `${count} items already exist in this location.`}
             </h3>
             <p className="text-[12px] opacity-75">
-              Do you want to replace the existing item{count > 1 ? "s" : ""}, keep both, or skip?
+              {canReplace
+                ? `Do you want to replace the existing item${count > 1 ? "s" : ""}, keep both, or skip?`
+                : `The existing item belongs to the portfolio archive. Choose Keep Both to add yours alongside it.`}
             </p>
           </div>
         </div>
@@ -52,17 +59,21 @@ export function FinderConflictDialog() {
           <button
             type="button"
             onClick={() => resolveConflict("keepBoth")}
-            className="px-3 py-1.5 rounded-[8px] bg-black/7 dark:bg-white/10 text-[12px] font-medium"
+            className={`px-3 py-1.5 rounded-[8px] text-[12px] font-medium ${
+              canReplace ? "bg-black/7 dark:bg-white/10" : "bg-[var(--accent-primary)] text-white"
+            }`}
           >
             Keep Both
           </button>
-          <button
-            type="button"
-            onClick={() => resolveConflict("replace")}
-            className="px-3 py-1.5 rounded-[8px] bg-[var(--accent-primary)] text-white text-[12px] font-medium"
-          >
-            Replace
-          </button>
+          {canReplace && (
+            <button
+              type="button"
+              onClick={() => resolveConflict("replace")}
+              className="px-3 py-1.5 rounded-[8px] bg-[var(--accent-primary)] text-white text-[12px] font-medium"
+            >
+              Replace
+            </button>
+          )}
         </div>
       </div>
     </div>

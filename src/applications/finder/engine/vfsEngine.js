@@ -4,6 +4,7 @@ import {
   DEFAULT_FINDER_PREFERENCES,
   DEFAULT_SIDEBAR_FAVORITES,
   MAX_UPLOAD_FILE_BYTES,
+  NON_VISITOR_SANDBOX_SYSTEM_IDS,
   SAFE_UPLOAD_EXTENSIONS,
   SAFE_UPLOAD_MIME_PREFIXES,
   SYSTEM_IDS,
@@ -55,7 +56,7 @@ export function inferFileMetadata(filename, explicitFileType = null) {
   if (ext === "pdf") {
     return { extension: "pdf", fileType: "pdf", mimeType: "application/pdf", kind: "PDF Document", icon: "/images/pdf.png" };
   }
-  if (["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext)) {
+  if (["png", "jpg", "jpeg", "webp", "gif", "avif", "svg"].includes(ext)) {
     const mime =
       ext === "svg"
         ? "image/svg+xml"
@@ -70,13 +71,29 @@ export function inferFileMetadata(filename, explicitFileType = null) {
       icon: "/images/image.png",
     };
   }
+  if (ext === "video" || ["mp4", "mov"].includes(ext)) {
+    return {
+      extension: ext === "video" ? "mp4" : ext,
+      fileType: "video",
+      mimeType: ext === "mov" ? "video/quicktime" : "video/mp4",
+      kind: `${(ext === "video" ? "mp4" : ext).toUpperCase()} Video`,
+      icon: "/images/image.png",
+    };
+  }
   if (["mp3", "wav", "m4a", "ogg", "aac", "flac", "webm"].includes(ext)) {
+    const isVideoWebm = ext === "webm" && explicitFileType === "video";
     return {
       extension: ext,
-      fileType: "audio",
-      mimeType: ext === "mp3" ? "audio/mpeg" : ext === "m4a" ? "audio/mp4" : `audio/${ext}`,
-      kind: `${ext.toUpperCase()} Audio`,
-      icon: "/images/gal4.png",
+      fileType: isVideoWebm ? "video" : "audio",
+      mimeType: isVideoWebm
+        ? "video/webm"
+        : ext === "mp3"
+        ? "audio/mpeg"
+        : ext === "m4a"
+        ? "audio/mp4"
+        : `audio/${ext}`,
+      kind: `${ext.toUpperCase()} ${isVideoWebm ? "Video" : "Audio"}`,
+      icon: isVideoWebm ? "/images/image.png" : "/images/gal4.png",
     };
   }
   if (ext === "url" || ext === "webloc") {
@@ -122,7 +139,7 @@ export function validateNodeName(rawName) {
   return { valid: true, sanitized: name };
 }
 
-export function validateUploadFile(fileMeta) {
+export function validateUploadFile(fileMeta, { maxBytes = MAX_UPLOAD_FILE_BYTES } = {}) {
   const nameCheck = validateNodeName(fileMeta?.name || "");
   if (!nameCheck.valid) return nameCheck;
 
@@ -135,13 +152,14 @@ export function validateUploadFile(fileMeta) {
   }
 
   const size = Number(fileMeta?.size || 0);
-  if (!Number.isFinite(size) || size < 0) {
-    return { valid: false, error: "Invalid file size." };
+  if (!Number.isFinite(size) || size <= 0) {
+    return { valid: false, error: size === 0 ? `"${nameCheck.sanitized}" is empty (0 bytes).` : "Invalid file size." };
   }
-  if (size > MAX_UPLOAD_FILE_BYTES) {
+  if (size > maxBytes) {
+    const limitMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
     return {
       valid: false,
-      error: `"${nameCheck.sanitized}" exceeds the 15 MB per-file upload limit.`,
+      error: `"${nameCheck.sanitized}" exceeds the ${limitMb} MB per-file upload limit.`,
     };
   }
 
@@ -251,6 +269,102 @@ export function isInTrash(nodes, nodeId) {
   return isDescendant(nodes, SYSTEM_IDS.TRASH, nodeId);
 }
 
+/**
+ * Dual-mode helper:
+ * In Visitor Sandbox Mode, visitors can simulate drops, folder creation, copy/paste,
+ * and moves of visitor-owned items inside any portfolio/user folder (even read-only/locked
+ * portfolio folders in IndexedDB), except core OS container roots (Macintosh HD, Users,
+ * Applications, Trash). Persistent system/CMS items remain untouched.
+ */
+export function canFolderReceiveVisitorItems(nodes, folderId) {
+  const folder = nodes?.[folderId];
+  if (!folder || folder.type !== "folder") return false;
+  if (isInTrash(nodes, folderId)) return false;
+  if (folder.origin === "visitor") return true;
+  if (folder.allowVisitorChildren) return true;
+  if (NON_VISITOR_SANDBOX_SYSTEM_IDS.has(folder.id)) return false;
+  return true;
+}
+
+/**
+ * Resolves the effective permission mode of a Finder folder for UI & store dispatch:
+ * - "admin-unlocked": Admin authenticated AND server confirmed this folder is unlocked
+ * - "visitor-sandbox": Simulated IndexedDB sandbox (all changes stay local to browser)
+ * - "system-locked": Structural OS root directory (Applications, Users, Macintosh HD, Trash)
+ */
+export function getFolderOperationMode(nodes, folderId, { isAdminAuthenticated = false, unlockedFolderIds = [] } = {}) {
+  const folder = nodes?.[folderId];
+  if (!folder || folder.type !== "folder") return "system-locked";
+  if (isAdminAuthenticated && Array.isArray(unlockedFolderIds) && unlockedFolderIds.includes(folderId)) {
+    return "admin-unlocked";
+  }
+  if (canFolderReceiveVisitorItems(nodes, folderId)) {
+    return "visitor-sandbox";
+  }
+  return "system-locked";
+}
+
+export function canAcceptDropTarget(
+  nodes,
+  targetFolderId,
+  { dragNodeIds = null, isExternalFiles = false, isAdminAuthenticated = false, unlockedFolderIds = [] } = {}
+) {
+  const target = nodes?.[targetFolderId];
+  if (!target || target.type !== "folder") return { allowed: false, kind: "none" };
+
+  if (targetFolderId === SYSTEM_IDS.TRASH) {
+    if (isExternalFiles || !Array.isArray(dragNodeIds) || dragNodeIds.length === 0) {
+      return { allowed: false, kind: "none" };
+    }
+    const dragged = dragNodeIds.map((id) => nodes[id]).filter(Boolean);
+    const allTrashable =
+      dragged.length > 0 &&
+      (dragged.every((d) => d.origin === "visitor" && !d.isReadOnly) ||
+        (isAdminAuthenticated &&
+          dragged.every((d) => d.origin === "cms" && d.cmsMeta?.cmsId && unlockedFolderIds.includes(d.parentId))));
+    return { allowed: allTrashable, kind: allTrashable ? "move" : "none" };
+  }
+
+  const mode = getFolderOperationMode(nodes, targetFolderId, {
+    isAdminAuthenticated,
+    unlockedFolderIds,
+  });
+  if (mode === "system-locked") return { allowed: false, kind: "none" };
+
+  if (isExternalFiles) {
+    return { allowed: true, kind: "upload", mode };
+  }
+
+  if (!Array.isArray(dragNodeIds) || dragNodeIds.length === 0) {
+    return { allowed: false, kind: "none" };
+  }
+
+  const dragged = dragNodeIds.map((id) => nodes[id]).filter(Boolean);
+  if (dragged.length === 0) return { allowed: false, kind: "none" };
+
+  for (const d of dragged) {
+    if (d.id === targetFolderId || isDescendant(nodes, d.id, targetFolderId)) {
+      return { allowed: false, kind: "none" };
+    }
+  }
+  if (dragged.every((d) => d.parentId === targetFolderId)) {
+    return { allowed: false, kind: "none" };
+  }
+
+  const allCms = dragged.every((d) => d.origin === "cms" && Boolean(d.cmsMeta?.cmsId));
+  const allVisitor = dragged.every((d) => d.origin === "visitor");
+  if (!allCms && !allVisitor) return { allowed: false, kind: "none" };
+
+  if (allCms) {
+    const canMoveCms =
+      mode === "admin-unlocked" &&
+      dragged.every((d) => Array.isArray(unlockedFolderIds) && unlockedFolderIds.includes(d.parentId));
+    return canMoveCms ? { allowed: true, kind: "move", mode } : { allowed: false, kind: "none" };
+  }
+
+  return { allowed: true, kind: "move", mode };
+}
+
 export function getNodeAncestors(nodes, nodeId) {
   const chain = [];
   let cursor = nodes[nodeId];
@@ -335,10 +449,10 @@ export function createFolder(state, parentId, rawName = "untitled folder", now =
   if (isInTrash(state.nodes, parentId)) {
     return { state, error: "Cannot create folders inside Trash." };
   }
-  if (!parent.allowVisitorChildren) {
+  if (!canFolderReceiveVisitorItems(state.nodes, parentId)) {
     return {
       state,
-      error: `"${parent.name}" is a protected portfolio folder. Create folders in Documents, Desktop, or Downloads.`,
+      error: `Cannot create folders inside "${parent.name}".`,
     };
   }
 
@@ -415,10 +529,10 @@ export function createFile(
   if (isInTrash(state.nodes, parentId)) {
     return { state, error: "Cannot create files inside Trash." };
   }
-  if (!parent.allowVisitorChildren) {
+  if (!canFolderReceiveVisitorItems(state.nodes, parentId)) {
     return {
       state,
-      error: `"${parent.name}" is a protected portfolio folder. Create files in Documents, Desktop, or Downloads.`,
+      error: `Cannot create files inside "${parent.name}".`,
     };
   }
 
@@ -666,11 +780,11 @@ export function duplicateNodes(state, rawIds, now = new Date().toISOString()) {
     const src = nextNodes[id];
     if (!src || !src.parentId) continue;
     const parent = nextNodes[src.parentId];
-    if (!parent || !parent.allowVisitorChildren || isInTrash(nextNodes, parent.id)) {
+    if (!parent || !canFolderReceiveVisitorItems(nextNodes, parent.id) || isInTrash(nextNodes, parent.id)) {
       return {
         state,
         createdIds: [],
-        error: `Cannot duplicate "${src.name}" inside protected folder "${parent?.name || ""}". Copy and paste it into Documents or Desktop instead.`,
+        error: `Cannot duplicate "${src.name}" in "${parent?.name || ""}".`,
       };
     }
     const copyName = getUniqueName(nextNodes, src.parentId, src.name, { suffixStyle: "copy" });
@@ -699,11 +813,11 @@ export function copyNodesToFolder(
   if (isInTrash(state.nodes, targetFolderId)) {
     return { state, createdIds: [], error: "Cannot paste items into Trash." };
   }
-  if (!target.allowVisitorChildren) {
+  if (!canFolderReceiveVisitorItems(state.nodes, targetFolderId)) {
     return {
       state,
       createdIds: [],
-      error: `"${target.name}" is read-only. Paste items into Documents, Desktop, or Downloads.`,
+      error: `Cannot paste items into "${target.name}".`,
     };
   }
 
@@ -794,11 +908,11 @@ export function moveNodesToFolder(
   if (isInTrash(state.nodes, targetFolderId)) {
     return { state, movedIds: [], error: "Cannot move items into a folder inside Trash." };
   }
-  if (!target.allowVisitorChildren) {
+  if (!canFolderReceiveVisitorItems(state.nodes, targetFolderId)) {
     return {
       state,
       movedIds: [],
-      error: `"${target.name}" is a protected portfolio folder and cannot receive moved items.`,
+      error: `Cannot move items into "${target.name}".`,
     };
   }
 
@@ -976,7 +1090,7 @@ export function restoreFromTrash(state, rawIds, now = new Date().toISOString()) 
     if (
       !candidateParent ||
       candidateParent.type !== "folder" ||
-      !candidateParent.allowVisitorChildren ||
+      !canFolderReceiveVisitorItems(nextNodes, targetParentId) ||
       isInTrash(nextNodes, targetParentId)
     ) {
       targetParentId = SYSTEM_IDS.DOCUMENTS;
@@ -1039,6 +1153,29 @@ export function permanentlyDeleteFromTrash(state, rawIds) {
     }
   }
 
+  return {
+    deletedIds,
+    deletedBlobKeys,
+    state: {
+      ...state,
+      nodes: nextNodes,
+      trashMeta: nextTrashMeta,
+    },
+  };
+}
+
+export function deleteVisitorNodeImmediately(state, nodeId) {
+  const node = state.nodes?.[nodeId];
+  if (!node || node.isReadOnly || node.isProtectedFolder || node.origin !== "visitor") {
+    return { state, deletedIds: [], deletedBlobKeys: [] };
+  }
+  const nextNodes = { ...state.nodes };
+  const nextTrashMeta = { ...state.trashMeta };
+  const deletedBlobKeys = [];
+  const deletedIds = removeSubtree(nextNodes, nodeId, deletedBlobKeys);
+  for (const remId of deletedIds) {
+    delete nextTrashMeta[remId];
+  }
   return {
     deletedIds,
     deletedBlobKeys,

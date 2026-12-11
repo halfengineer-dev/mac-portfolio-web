@@ -85,7 +85,10 @@ function makeSystemFile({
       ? item.description.join("\n\n")
       : "";
   const meta = inferFileMetadata(item.name, item.fileType);
-  const assetUrl = item.imageUrl || (item.fileType === "pdf" ? item.href || "/files/resume.pdf" : null);
+  const resolvedFileType = item.fileType || meta.fileType;
+  const assetUrl =
+    item.imageUrl ||
+    (["pdf", "video", "audio"].includes(resolvedFileType) ? item.href || (resolvedFileType === "pdf" ? "/files/resume.pdf" : null) : null);
 
   return {
     id,
@@ -93,11 +96,11 @@ function makeSystemFile({
     name: item.name,
     type: "file",
     kind: meta.kind,
-    mimeType: meta.mimeType,
+    mimeType: item.mimeType || meta.mimeType,
     extension: meta.extension,
-    fileType: item.fileType || meta.fileType,
-    size: item.fileSize || utf8ByteSize(rawContent) || (item.fileType === "pdf" ? (item.name === "documents.pdf" ? 4629057 : 107872) : 2048),
-    createdAt: DEFAULT_SYSTEM_TIMESTAMP,
+    fileType: resolvedFileType,
+    size: item.fileSize || utf8ByteSize(rawContent) || (resolvedFileType === "pdf" ? (item.name === "documents.pdf" ? 4629057 : 107872) : 2048),
+    createdAt: item.createdAt || DEFAULT_SYSTEM_TIMESTAMP,
     modifiedAt: item.updatedAt || updatedAt || DEFAULT_SYSTEM_TIMESTAMP,
     isHidden: false,
     isFavorite: false,
@@ -118,6 +121,9 @@ function makeSystemFile({
     isReadOnly: true,
     isProtectedFolder: false,
     allowVisitorChildren: false,
+    sourceType: item.sourceType || "system",
+    mediaAssetId: item.mediaAssetId || null,
+    storageProvider: item.storageProvider || "local",
     cmsMeta: {
       cmsId: item.id,
       slug: item.slug || null,
@@ -270,6 +276,7 @@ export function buildSystemAndCmsNodes(cmsData = null, { unlockedLockedDocs = nu
           allowVisitorChildren: false,
           isProtectedFolder: true,
           isReadOnly: true,
+          isLocked: Boolean(child.isLocked),
           origin: "cms",
           summary: child.summary || projMeta?.shortDescription || projMeta?.summary || null,
           techStack: child.techStack || projMeta?.technologies || projMeta?.techStack || null,
@@ -279,6 +286,7 @@ export function buildSystemAndCmsNodes(cmsData = null, { unlockedLockedDocs = nu
             legacyId: child.id,
             locationType,
             projectId: child.projectId || null,
+            allowAdminEdit: child.allowAdminEdit !== false,
           },
           displayOrder: child.displayOrder ?? locIdx * 100 + idx,
         });
@@ -327,6 +335,7 @@ export function buildSystemAndCmsNodes(cmsData = null, { unlockedLockedDocs = nu
         cmsMeta: {
           cmsId: locObj.id,
           locationType: locObj.type || locKey,
+          allowAdminEdit: locObj.allowAdminEdit !== false,
           lockedCount: isLockedLoc ? (locObj.lockedCount ?? (locObj.children?.length || 0)) : undefined,
         },
         displayOrder: customLocOrder++,
@@ -351,8 +360,14 @@ export function buildSystemAndCmsNodes(cmsData = null, { unlockedLockedDocs = nu
         allowVisitorChildren: false,
         isProtectedFolder: true,
         isReadOnly: true,
+        isLocked: Boolean(locObj.isLocked),
         origin: "cms",
-        cmsMeta: { cmsId: locObj.id, locationType: locObj.type || locKey, isCustomLocation: true },
+        cmsMeta: {
+          cmsId: locObj.id,
+          locationType: locObj.type || locKey,
+          isCustomLocation: true,
+          allowAdminEdit: locObj.allowAdminEdit !== false,
+        },
         displayOrder: customLocOrder++,
       });
       ingestChildren(locObj.children || [], customId, locObj.type || locKey, customLocOrder);
@@ -511,6 +526,9 @@ export function mergeSystemAndVisitorState(persistedState, cmsData = null, { unl
   for (const [id, node] of Object.entries(mergedNodes)) {
     if (node.origin === "visitor" && node.type === "file" && !node.blobKey && typeof node.content === "string") {
       mergedNodes[id] = { ...node, size: utf8ByteSize(node.content) };
+    }
+    if (node.origin === "visitor" && !node.sourceType) {
+      mergedNodes[id] = { ...mergedNodes[id], sourceType: "visitor" };
     }
   }
 
